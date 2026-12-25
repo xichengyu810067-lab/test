@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<title>我未來的房子</title>
+<meta name="claude:search" content="台中五層電梯透天的互動 3D 房屋規劃器：頂樓泳池、二樓 AI 機房。可以旋轉剖面模型、對調樓層、換裝潢風格、拖曳家具，並沿著買地、格局、蓋房、裝潢、家具、入住六步看花費、時間與每月要存多少。像娃娃屋加上購屋預算試算，泳池藍綠底色。">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+</head>
+<body>
+<main id="app" data-stage="dream">
+  <section class="view" id="view" aria-label="房子的 3D 模型">
+    <header>
+      <h1>我未來的房子</h1>
+      <p><b data-out="head"></b><span data-out="headnote"></span></p>
+    </header>
+    <div class="share"><claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share></div>
+    <nav class="lift" id="lift" aria-label="選樓層"></nav>
+    <div class="tools" id="tools" role="group" aria-label="畫面">
+      <button id="t-all" data-do="floor" data-v="all" hidden>看整棟</button>
+      <button id="t-cut" data-do="cut" aria-pressed="false">外觀</button>
+      <button id="t-night" data-do="night" aria-pressed="false">夜晚</button>
+      <button id="t-shot" data-do="shot" hidden>存圖</button>
+      <span class="nudge"><button data-do="spin" data-v="-30" aria-label="向左轉">‹</button><button data-do="spin" data-v="30" aria-label="向右轉">›</button><button data-do="zoom" data-v="0.8" aria-label="放大">＋</button><button data-do="zoom" data-v="1.25" aria-label="縮小">－</button></span>
+    </div>
+    <p class="hint" id="hint">拖曳旋轉，點一層樓進去看</p>
+    <div class="wait" id="wait"><svg viewBox="0 0 120 170" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6"><path d="M18 158V22h84v136zM18 131h84M18 104h84M18 77h84M18 50h84M18 38h84M60 22V8h26v14"/><path d="M8 158h104"/></g><path d="M20 26h50v11H20z" fill="currentColor" opacity=".7"/></svg><p id="waitmsg">正在把房子搬進來</p></div>
+  </section>
+  <div class="edit" id="edit" role="group" aria-label="選到的家具" hidden></div>
+  <div class="toast" id="toast" role="status"></div>
+  <section class="side">
+    <nav class="steps" id="steps" aria-label="從買地到入住"></nav>
+    <div class="panel" id="panel" tabindex="-1"></div>
+    <p class="save" id="save" role="status"></p>
+    <p class="said" id="said" role="status"></p>
+  </section>
+</main>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
