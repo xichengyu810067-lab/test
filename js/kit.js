@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { drawOn, METRES } from './patterns.js';
 
 // ---------- 共用材質 ----------
 export const mats = {
@@ -39,12 +40,12 @@ export class Pen {
     E.set(o.rx || 0, o.ry || 0, o.rz || 0);
     M4.compose(P.set(o.x || 0, o.y || 0, o.z || 0), Q.setFromEuler(E), ONE);
     g.applyMatrix4(M4); if (this.kx) g.scale(this.kx, 1, 1);
-    C.set(color);
+    C.set(this.S?.swap?.[color] || color);
     const n = g.attributes.position.count, a = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { a[i * 3] = C.r; a[i * 3 + 1] = C.g; a[i * 3 + 2] = C.b; }
     if (o.skin) { // 朝外的那一面換成外牆色。bury 是埋在牆裡的面 [x, y, z, 改用的法線]：受光跟外牆一樣，夜裡從接縫露出來也看不見
       const N = g.attributes.normal, at = (i, v) => N.getX(i) * v[0] + N.getY(i) * v[1] + N.getZ(i) * v[2] > 0.9; C.set(o.skin.color);
-      for (let i = 0; i < n; i++) { const b = at(i, o.skin.n) ? null : o.bury?.find((v) => at(i, v)); if (b === undefined) continue; a[i * 3] = C.r; a[i * 3 + 1] = C.g; a[i * 3 + 2] = C.b; if (b) N.setXYZ(i, ...(b[3] || o.skin.n)); }
+      for (let i = 0; i < n; i++) { const b = at(i, o.skin.n) || (o.side && at(i, o.side)) ? null : o.bury?.find((v) => at(i, v)); if (b === undefined) continue; a[i * 3] = C.r; a[i * 3 + 1] = C.g; a[i * 3 + 2] = C.b; if (b) N.setXYZ(i, ...(b[3] || o.skin.n)); }
     }
     g.setAttribute('color', new THREE.BufferAttribute(a, 3));
     const layer = o.layer || 'matte';
@@ -94,57 +95,11 @@ export class Pen {
 
 // ---------- 程式畫的地坪材質 ----------
 export const stamp = (g, n) => new THREE.CanvasTexture(g.getImageData(0, 0, n, n)); // 畫好的圖案留一份像素：顯示卡當掉再回來的時候，畫布會被清空，地板就黑了
-function canvas(n) { const c = document.createElement('canvas'); c.width = c.height = n; return [c, c.getContext('2d')]; }
-function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9 >>> 0) / 4294967296); }
-function tint(hex, k) { const c = new THREE.Color(hex); c.multiplyScalar(k); return '#' + c.getHexString(); }
-
-const PAINT = {
-  wood(g, n, col, r) {
-    const rows = 8, h = n / rows;
-    for (let i = 0; i < rows; i++) {
-      let x = -r() * n * 0.6;
-      while (x < n) {
-        const len = n * (0.55 + r() * 0.5), k = 0.86 + r() * 0.24;
-        g.fillStyle = tint(col, k); g.fillRect(x, i * h, len, h);
-        g.globalAlpha = 0.07; g.fillStyle = '#000';
-        for (let j = 0; j < 7; j++) g.fillRect(x, i * h + r() * h, len, 1);
-        g.globalAlpha = 0.28; g.fillRect(x, i * h, 1.5, h); g.fillRect(x, i * h, len, 1.5); g.globalAlpha = 1;
-        x += len;
-      }
-    }
-  },
-  tile(g, n, col, r) {
-    const k = 4, s = n / k;
-    for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) { g.fillStyle = tint(col, 0.95 + r() * 0.09); g.fillRect(i * s, j * s, s, s); }
-    g.globalAlpha = 0.22; g.fillStyle = '#000';
-    for (let i = 0; i < k; i++) { g.fillRect(i * s, 0, 2, n); g.fillRect(0, i * s, n, 2); }
-    g.globalAlpha = 1;
-  },
-  mosaic(g, n, col, r) {
-    const k = 16, s = n / k;
-    for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) { g.fillStyle = tint(col, 0.78 + r() * 0.4); g.fillRect(i * s, j * s, s, s); }
-    g.globalAlpha = 0.5; g.fillStyle = '#e9fbf8';
-    for (let i = 0; i < k; i++) { g.fillRect(i * s, 0, 1.6, n); g.fillRect(0, i * s, n, 1.6); }
-    g.globalAlpha = 1;
-  },
-  noise(g, n, col, r) {
-    g.fillStyle = tint(col, 1); g.fillRect(0, 0, n, n);
-    for (let i = 0; i < 9000; i++) { g.globalAlpha = 0.05 + r() * 0.06; g.fillStyle = r() > 0.5 ? '#fff' : '#000'; const s = 1 + r() * 3; g.fillRect(r() * n, r() * n, s, s); }
-    g.globalAlpha = 1;
-  },
-  deck(g, n, col, r) {
-    const rows = 12, h = n / rows;
-    for (let i = 0; i < rows; i++) { g.fillStyle = tint(col, 0.88 + r() * 0.2); g.fillRect(0, i * h, n, h); g.globalAlpha = 0.5; g.fillStyle = '#1c130c'; g.fillRect(0, i * h, n, 2.5); g.globalAlpha = 1; }
-  },
-};
-const METRES = { wood: 1.6, tile: 2.4, mosaic: 0.8, noise: 2.5, deck: 1.7 };
 const cache = new Map();
 export function surface(kind, color, rough = 0.8) {
   const key = kind + color + rough;
   if (cache.has(key)) return cache.get(key);
-  const [, g] = canvas(512);
-  PAINT[kind](g, 512, color, rng(kind.length * 977 + parseInt(String(color).replace('#', ''), 16)));
-  const t = stamp(g, 512);
+  const t = stamp(drawOn(kind, color), 512);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   const m = walled(new THREE.MeshStandardMaterial({ map: t, roughness: rough }));
   m.userData.metres = METRES[kind];
@@ -175,10 +130,27 @@ export function wallPatch(axis, at, a, b, y0, y1, mat, flip = false) {
   return m;
 }
 
+// 貼在牆面上的一層：純色，或有紋路的材質。list 每一塊是 [沿 x 還是 z, 位置, 朝向, 起, 迄, 底, 頂, { color, kind, ink }]。圖案照公尺對齊，隔著門窗也接得起來
+export function clad(list) {
+  const out = new THREE.Group(), by = new Map(); for (const q of list) { const k = q[7].kind ? q[7].kind + q[7].ink : ''; if (!by.has(k)) by.set(k, []); by.get(k).push(q); }
+  for (const [k, l] of by) {
+    const mat = k ? surface(l[0][7].kind, l[0][7].ink, 0.85) : mats.matte, m = mat.userData.metres || 1, gs = l.map(([axis, at, n, a, b, y0, y1, p]) => {
+      const g = new THREE.PlaneGeometry(b - a, y1 - y0); g.rotateY(axis === 'x' ? (n > 0 ? 0 : Math.PI) : (n * Math.PI) / 2); g.translate(axis === 'x' ? (a + b) / 2 : at, (y0 + y1) / 2, axis === 'x' ? at : (a + b) / 2); const P = g.attributes.position;
+      if (k) { const uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, (axis === 'x' ? P.getX(i) : P.getZ(i)) / m, P.getY(i) / m); } else { g.deleteAttribute('uv'); C.set(p.color); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12).map((_, i) => [C.r, C.g, C.b][i % 3]), 3)); } return g;
+    }), o = new THREE.Mesh(mergeGeometries(gs, false), mat); gs.forEach((g) => g.dispose()); o.receiveShadow = true; out.add(o);
+  }
+  return out;
+}
+// 一面牆扣掉門窗，剩下的每一塊 [起, 迄, 底, 頂]
+export function panes({ a, b, h, open = [], cut = 0 }) {
+  const H = cut ? Math.min(cut, h) : h, out = [], add = (p, q, lo, hi) => { hi = Math.min(hi, H); if (q - p > 0.004 && hi - lo > 0.004) out.push([p, q, lo, hi]); }; let u = a;
+  for (const w of [...open].sort((p, q) => p.a - q.a)) { add(u, w.a, 0, h); add(w.a, w.b, 0, w.sill || 0); add(w.a, w.b, w.head ?? 2.3, h); u = Math.max(u, w.b); } add(u, b, 0, h); return out;
+}
+
 // ---------- 牆：可開門窗 ----------
 // axis 'x'：沿 x 走、位在 z=at；axis 'z'：沿 z 走、位在 x=at
 // skin {n 朝外的方向, color, corner 兩端牆角的範圍, cap 頂面露在外面, ends 兩端都插在別面牆裡}：外牆才用
-export function wall(pen, { axis, at, a, b, h, t = 0.14, open = [], color, frame = '#22302f', y = 0, cut = 0, skin }) {
+export function wall(pen, { axis, at, a, b, h, t = 0.14, open = [], color, frame = pen.S?.frame || '#22302f', y = 0, cut = 0, skin }) {
   const H = cut ? Math.min(cut, h) : h, U = (s) => (axis === 'x' ? [s, 0, 0] : [0, 0, s]), up = skin?.cap ? [] : [[0, 1, 0]], down = [[0, -1, 0]], back = skin?.n.map((v) => -v);
   const slab = (u0, u1, y0, y1, col = color, o = {}) => {
     y1 = Math.min(y1, H); if (u1 - u0 < 0.004 || y1 - y0 < 0.004) return;
@@ -187,13 +159,13 @@ export function wall(pen, { axis, at, a, b, h, t = 0.14, open = [], color, frame
   };
   const col = (p, q) => { // 一段從底到頂的牆；轉角那一小塊分開，它朝室內的面也埋在牆裡
     const cuts = [p, ...(skin?.corner || []).filter((v) => v > p && v < q), q];
-    for (let i = 1; i < cuts.length; i++) { const lo = cuts[i - 1], hi = cuts[i], side = skin?.corner && (hi <= skin.corner[0] ? -1 : lo >= skin.corner[1] ? 1 : 0); slab(lo, hi, 0, h, color, skin ? { bury: [...up, ...down, ...(lo > a || skin.ends ? [U(-1)] : []), ...(hi < b || skin.ends ? [U(1)] : []), ...(side ? [[...back, U(side)]] : [])] } : {}); }
+    for (let i = 1; i < cuts.length; i++) { const lo = cuts[i - 1], hi = cuts[i], side = skin?.corner && (hi <= skin.corner[0] ? -1 : lo >= skin.corner[1] ? 1 : 0); slab(lo, hi, 0, h, color, skin ? { bury: [...up, ...down, ...(lo > a || skin.ends ? [U(-1)] : []), ...(hi < b || skin.ends ? [U(1)] : []), ...(side ? [[...back, U(side)]] : [])], side: side ? U(side) : null } : {}); }
   };
   let u = a;
   for (const w of [...open].sort((p, q) => p.a - q.a)) {
     const s = w.sill || 0, e = w.head ?? 2.3, f = 0.045;
     col(u, w.a); slab(w.a, w.b, 0, s, color, { bury: [...down, U(-1), U(1)] }); slab(w.a, w.b, e, h, color, { bury: [...up, U(-1), U(1)] });
-    if (skin && Math.min(e, H) > s) for (const [v, k] of [[w.a, 1], [w.b, -1]]) { const m = s + (Math.min(e, H) - s) / 2, g = new THREE.PlaneGeometry(t, Math.min(e, H) - s); if (axis === 'x') pen.put(g, color, { x: v + k * 0.001, y: y + m, z: at, ry: (k * Math.PI) / 2 }); else pen.put(g, color, { x: at, y: y + m, z: v + k * 0.001, ry: k > 0 ? 0 : Math.PI }); } // 門窗兩側看得到的牆厚
+    if (skin && Math.min(e, H) > s) for (const [v, k] of [[w.a, 1], [w.b, -1]]) { for (const q of [-1, 1]) { const m = s + (Math.min(e, H) - s) / 2, g = new THREE.PlaneGeometry(t / 2, Math.min(e, H) - s), z = at + (q * (skin.n[0] + skin.n[2]) * t) / 4, c = q > 0 ? skin.color : color; if (axis === 'x') pen.put(g, c, { x: v + k * 0.001, y: y + m, z, ry: (k * Math.PI) / 2 }); else pen.put(g, c, { x: z, y: y + m, z: v + k * 0.001, ry: k > 0 ? 0 : Math.PI }); } } // 門窗兩側看得到的牆厚：外面一半是外牆色
     if (w.kind === 'window' || w.kind === 'glass') {
       slab(w.a, w.b, s, e, '#ffffff', { layer: 'glass', t: 0.03 });
       slab(w.a, w.b, s, s + f, frame, { t: t + 0.03 }); slab(w.a, w.b, e - f, e, frame, { t: t + 0.03 });
@@ -204,7 +176,7 @@ export function wall(pen, { axis, at, a, b, h, t = 0.14, open = [], color, frame
       for (let i = 0; i <= n; i++) { const c = w.a + ((w.b - w.a) * i) / n; slab(Math.max(w.a, c - 0.008), Math.min(w.b, c + 0.008), s, e, '#a9c9c4', { t: t * 0.66 + 0.012 }); }
       for (let i = 0; i <= k; i++) { const c = s + ((e - s) * i) / k; slab(w.a, w.b, Math.max(s, c - 0.008), Math.min(e, c + 0.008), '#a9c9c4', { t: t * 0.66 + 0.012 }); }
     } else if (w.kind === 'door' && !w.swing) {
-      slab(w.a, w.b, 0, e, w.color || '#8a5a3a', { t: 0.05 });
+      slab(w.a, w.b, 0, e, w.color || pen.S?.door || '#8a5a3a', { t: 0.05 });
       const k = w.b - 0.1; slab(k - 0.02, k + 0.02, 0.95, 1.1, '#d8d8d4', { t: 0.14, layer: 'shiny' });
     }
     u = w.b;

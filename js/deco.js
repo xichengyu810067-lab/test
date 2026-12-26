@@ -1,6 +1,7 @@
 // 開趴用的東西：燈串、鏡球、甜甜圈泳圈、水花、烤肉的煙、鴛鴦鍋、披薩、滿地的杯子。全部照時間算，前後拉也對得上。
 import * as THREE from 'three';
 import { Pen, stamp } from './kit.js';
+import { lay, roomAt } from './rooms.js';
 
 const TAU = Math.PI * 2, V = (...p) => new THREE.Vector3(...p), clamp = (v) => Math.min(1, Math.max(0, v)), rand = (n) => { const v = Math.sin(n * 91.7 + 7.3) * 43758.5453; return v - Math.floor(v); };
 const BULB = ['#ffd98a', '#ff8f6e', '#7ff0e2', '#ffb3df'], tex = {};
@@ -35,7 +36,8 @@ export class Deco {
   }
   disco(S) {
     const [x, z] = this.e.sing.floor, { fr } = this.house, g = (this.ball = new THREE.Group()), p = new Pen(S); p.cyl(0.008, 0.008, 0.62, 0, 0.2, 0, '#3c4948', { seg: 6 }); g.add(calm(p.done())); this.mirror = new THREE.Mesh(new THREE.IcosahedronGeometry(0.21, 4), new THREE.MeshStandardMaterial({ color: '#f4fbfb', metalness: 0.92, roughness: 0.16, flatShading: true })); g.add(this.mirror); g.position.set(x, 2.32, z);
-    const geo = new THREE.PlaneGeometry(fr.f - 0.1, fr.d - 0.1).rotateX(-Math.PI / 2).translate(fr.f / 2, 0, fr.d / 2); this.dots = new THREE.Mesh(geo, new THREE.ShaderMaterial({ ...DOTS, uniforms: { t: { value: 0 }, k: { value: 0 }, c: { value: new THREE.Vector2(x, z) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); this.dots.position.y = 0.035; this.dots.renderOrder = 1; this.hall.add(g, this.dots);
+    const f = this.e.sing.f, lo = fr.plans[f] && lay(f, fr), r = lo && roomAt(lo, x, z), near = r && lo.L.filter((q) => q.sp === r.sp), [x0, z0, x1, z1] = !near?.length ? [0, 0, fr.f, fr.d] : r.shut ? r.main : [0, near[0].a, fr.f, near[near.length - 1].b]; // 光點只灑在這一間裡
+    const geo = new THREE.PlaneGeometry(x1 - x0 - 0.1, z1 - z0 - 0.1).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2); this.dots = new THREE.Mesh(geo, new THREE.ShaderMaterial({ ...DOTS, uniforms: { t: { value: 0 }, k: { value: 0 }, c: { value: new THREE.Vector2(x, z) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); this.dots.position.y = 0.035; this.dots.renderOrder = 1; this.hall.add(g, this.dots);
     this.notes = Array.from({ length: 5 }, (_, i) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: note(), color: BULB[i % 4], transparent: true, depthWrite: false, toneMapped: false })); this.hall.add(s); return s; });
   }
   meal(S) { // 桌上的東西：鴛鴦鍋，或是一盒越吃越少的披薩

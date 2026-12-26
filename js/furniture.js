@@ -1,24 +1,15 @@
 // 每件家具的 3D 造型。名稱、尺寸、價格在 catalog.js。
 // 正面一律朝 +z；原點在底面中心。
 import { Pen } from './kit.js';
+import { dye } from './paint.js';
+import { LED, legs, plant, chair, screen } from './parts.js';
+import { SHAPES as HOME } from './shapes-home.js'; // 客廳、餐廚、臥室、小孩、衛浴、工作
+import { SHAPES as REST } from './shapes-rest.js';
+import { SHAPES as FUN } from './shapes-fun.js';
+import { SHAPES as DECO } from './shapes-deco.js';
 
-const LED = ['#29f0c0', '#29f0c0', '#6fe3ff', '#ffffff', '#ff8a5c'];
-
-const legs = (p, w, d, h, c, r = 0.02) => { for (const i of [-1, 1]) for (const j of [-1, 1]) p.rod(r, h, i * (w / 2 - 0.06), h / 2, j * (d / 2 - 0.06), c); };
-const plant = (p, x, z, k = 1, pot = '#e9e4da') => {
-  p.cyl(0.17 * k, 0.13 * k, 0.32 * k, x, 0, z, pot); p.cyl(0.15 * k, 0.15 * k, 0.02, x, 0.31 * k, z, '#4a3626');
-  p.rod(0.018, 0.75 * k, x, 0.6 * k, z, '#6b4a30');
-  [[0, 1.15, 0, 0.27], [0.17, 0.95, 0.08, 0.2], [-0.16, 0.9, -0.08, 0.21], [0.03, 0.82, 0.19, 0.17]].forEach(([a, b, c, r], i) => p.ball(r * k, x + a * k, b * k, z + c * k, i % 2 ? p.S.leaf2 : p.S.leaf, { rough: 1, sy: 1.12 }));
-};
-const chair = (p, x, z, r, S) => {
-  const c = Math.cos(r), s = Math.sin(r), at = (dx, dz) => [x + dx * c + dz * s, z - dx * s + dz * c];
-  p.soft(0.44, 0.06, 0.44, x, 0.44, z, S.fabric2, 0.03, { ry: r });
-  const [bx, bz] = at(0, -0.2); p.soft(0.44, 0.38, 0.05, bx, 0.52, bz, S.fabric2, 0.025, { ry: r });
-  for (const i of [-1, 1]) for (const j of [-1, 1]) { const [lx, lz] = at(i * 0.18, j * 0.18); p.rod(0.014, 0.44, lx, 0.22, lz, S.wood); }
-};
-const screen = (p, w, h, x, y, z, col = '#8fd8ea') => { p.box(w, h, 0.035, x, y, z, '#14191b'); p.box(w - 0.03, h - 0.03, 0.006, x, y + 0.015, z + 0.02, col, { layer: 'glow' }); };
-
-const SHAPES = {
+export const SHAPES = {
+  ...HOME, ...REST, ...FUN, ...DECO,
   // ---- 客廳 ----
   sofa(p, S) {
     p.soft(2.7, 0.26, 0.98, 0, 0.1, 0, S.fabric, 0.07); p.soft(2.7, 0.5, 0.24, 0, 0.3, -0.37, S.fabric, 0.09);
@@ -182,8 +173,8 @@ const SHAPES = {
 };
 
 const geo = new Map();
-export function build(type, S) { // 同款同風格只算一次
-  const key = type + '|' + S.id;
-  if (!geo.has(key)) { const p = new Pen(S); SHAPES[type](p, S); const g = p.done(); g.children.forEach((m) => { m.geometry.userData.cached = true; }); geo.set(key, g); }
+export function build(type, S, i = {}) { // 同款同風格同顏色只算一次
+  const key = `${type}|${S.id}|${i.c || ''}|${i.c2 || ''}`;
+  if (!geo.has(key)) { const T = i.c || i.c2 ? dye({ ...i, t: type }, S) : S, p = new Pen(T); SHAPES[type](p, T); const g = p.done(); g.children.forEach((m) => { m.geometry.userData.cached = true; }); geo.set(key, g); }
   return geo.get(key).clone();
 }

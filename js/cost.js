@@ -1,5 +1,5 @@
 // 模擬花費：抓個大概，讓每個選擇看得出差別就好。單位都是萬元。
-import { PING, DEFAULT_ORDER, frame, fixedItems, poolBox, garageZ } from './plan.js';
+import { PING, DEFAULT_ORDER, frame, frameOf, serverOf, hasCar, fixedItems, poolBox, garageZ } from './plan.js';
 import { ITEMS } from './catalog.js';
 
 export const A = {
@@ -55,20 +55,22 @@ export function lotFor(D, zone = zoneOf(D)) {
 }
 export const landCost = (D, area) => { const own = area.id === D.area, use = lotFor(D, own ? zoneOf(D) : A.zones.find((z) => z.id === (D.kept?.[area.id]?.zone || area.zones[0]))).use; return { use, v: use * ((own ? D.landPrice : D.kept?.[area.id]?.price) ?? area.mid) }; };
 
-function stuffOf(D, floor) { // 家具家電，含廚具和浴缸
-  return D.later.includes(floor) ? 0 : sum([...D.items[floor], ...fixedItems(floor, frame(D.size), D.racks)], (i) => ITEMS[i.t].p);
+const BASIC = new Set(['toilet', 'basin', 'vanity', 'shower']), worth = (l) => sum(l, (i) => ITEMS[i.t].p); // BASIC：每層原本就有的那套衛浴，算在裝潢單價裡；改了隔間以後多出來的才另外算
+function stuffOf(D, fr, floor, late = D.later) { // 家具家電，含廚具和浴缸
+  if (late.includes(floor)) return 0; const list = [...D.items[floor], ...fixedItems(floor, fr, D.racks)], basic = (l) => worth(l.filter((i) => BASIC.has(i.t))); return worth(list) - Math.min(basic(fixedItems(floor, frame(D.size), D.racks)), basic(list));
 }
+const NOAI = { name: '沒有機房', gear: 0, room: 0, kw: 0 };
 
 export function compute(D) {
-  const fr = frame(D.size), lot = lotFor(D), price = D.landPrice ?? areaOf(D).mid, grade = A.grades[D.grade], ai = A.ai[D.racks], floor = fr.area / PING, floors = floor * 5, pool = poolFor(fr, D.pool), heat = heatOf(D, pool, ai); if (heat.pump > 0.3) pool.cost += 10 + 3 * heat.pump; // 熱泵也要錢
+  const fr = frameOf(D), lot = lotFor(D), price = D.landPrice ?? areaOf(D).mid, grade = A.grades[D.grade], server = serverOf(fr), ai = server ? A.ai[D.racks] : NOAI, floor = fr.area / PING, floors = floor * 5, pool = poolFor(fr, D.pool), heat = heatOf(D, pool, ai); if (heat.pump > 0.3) pool.cost += 10 + 3 * heat.pump; // 熱泵也要錢
   const land = lot.use * price, shell = floors * A.drip * D.rc, house = shell + (shell + A.lift + pool.cost) * A.design + A.survey;
-  const rooms = ['garage', ...DEFAULT_ORDER].map((k) => { const off = D.later.includes(k), full = (floor - A.stairs - (k === 'garage' ? A.carBay : k === 'ai' ? A.aiRoom : 0)) * grade.fit, now = stuffOf(D, k); return { k, off, fit: off ? 0 : full, stuff: now, rest: off ? full + stuffOf({ ...D, later: [] }, k) - now : 0 }; }); // rest：把空著的這層裝好要多少
-  const fit = sum(rooms, (r) => r.fit), stuff = sum(rooms, (r) => r.stuff) + stuffOf(D, 'pool') + A.appliances;
+  const rooms = ['garage', ...DEFAULT_ORDER].map((k) => { const off = D.later.includes(k), full = (floor - A.stairs - (k === 'garage' && hasCar(fr) ? A.carBay : 0) - (k === server ? A.aiRoom : 0)) * grade.fit, now = stuffOf(D, fr, k); return { k, off, fit: off ? 0 : full, stuff: now, rest: off ? full + stuffOf(D, fr, k, []) - now : 0 }; }); // rest：把空著的這層裝好要多少
+  const fit = sum(rooms, (r) => r.fit), stuff = sum(rooms, (r) => r.stuff) + stuffOf(D, fr, 'pool') + A.appliances;
   const rows = [
     { id: 'land', name: '土地', v: land }, { id: 'house', name: '蓋房子', v: house }, { id: 'lift', name: '電梯', v: A.lift }, { id: 'pool', name: pool.kind === 'none' ? '屋頂庭院' : '泳池', v: pool.cost },
-    { id: 'ai', name: 'AI 機房', v: ai.room + ai.gear }, { id: 'fit', name: '裝潢', v: fit }, { id: 'stuff', name: '家具家電', v: stuff },
+    ...(server ? [{ id: 'ai', name: 'AI 機房', v: ai.room + ai.gear }] : []), { id: 'fit', name: '裝潢', v: fit }, { id: 'stuff', name: '家具家電', v: stuff },
   ];
-  const total = sum(rows, (r) => r.v); return { fr, lot, price, land, floor, floors, pool, ai, grade, fit, stuff, rooms, rows, total, rest: sum(rooms, (r) => r.rest), water: heat.water, tub: heat.tub, heat, tea: (total * 10000) / A.tea };
+  const total = sum(rows, (r) => r.v); return { fr, lot, price, land, floor, floors, pool, ai, server, grade, fit, stuff, rooms, rows, total, rest: sum(rooms, (r) => r.rest), water: heat.water, tub: heat.tub, heat, tea: (total * 10000) / A.tea };
 }
 
 // 泳池多大、多重、多少錢。重量含池底、池壁和磁磚
@@ -86,5 +88,5 @@ export function warmth(pool, ai) {
 export function heatOf(D, pool, ai) {
   const W = A.warm, tub = D.pool.tub ?? W.hot, wet = pool.area > 0, auto = D.pool.temp == null, free = wet ? warmth(pool, ai) : tub, water = !wet ? tub : auto ? free : D.pool.temp;
   const full = W.perM2 * pool.area, give = ai.kw * W.recover, want = full * (water <= W.nice ? (water - W.cold) / (W.nice - W.cold) : 1 + (water - W.nice) / 5), pump = !wet || auto ? 0 : want < 0 ? -want : Math.max(0, want - give);
-  return { water, tub, free, auto, pump, share: want > 0 ? Math.min(1, give / want) : 1, cups: Math.round(((pump / W.cop) * 720 * W.kwh) / A.tea) };
+  return { water, tub, free, auto, pump, share: !give ? 0 : want > 0 ? Math.min(1, give / want) : 1, cups: Math.round(((pump / W.cop) * 720 * W.kwh) / A.tea) };
 }

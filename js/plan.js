@@ -2,6 +2,7 @@
 // 座標：x 由左到右、z 由臨街（0）到後院（d）。右側 2.4 m 是「服務帶」（樓梯、電梯、衛浴、管道），
 // 左側整片是「自由帶」，所以每一層都能互換。
 import { ITEMS } from './catalog.js';
+import { lay, planOf, roomName, garageEnd } from './rooms.js';
 
 export const FH = 3.4, SLAB = 0.22, TANK = 1.5, STRIP = 2.4, PING = 3.305785;
 
@@ -12,21 +13,23 @@ export const SIZES = {
 };
 
 const r2 = (n) => Math.round(n * 100) / 100;
-export function frame(key) {
+export function frame(key, plans = {}) { // plans：哪幾層改過隔間
   const { w, d } = SIZES[key], f = r2(w - STRIP), util = r2(0.4 * (d - 7.8)), nook = r2(d - 7.8 - util);
   // 電梯井 1.9 m 見方（淨空 1.6）；衛浴 2.7 m；後半間從 H1 開始，要留得出走到電梯和衛浴的通道
   const stair = r2(nook + 3.2), lift = r2(stair + 1.9), bath = r2(lift + 2.7), F1 = r2(stair - 0.15), H1 = r2(stair + 1.65);
   return {
-    key, w, d, f, nook, stair, lift, bath, area: w * d,
+    key, w, d, f, nook, stair, lift, bath, area: w * d, plans,
     pool: { w: key === 'l' ? 2.4 : 2, maxW: r2(Math.floor((f - 1.6) * 10) / 10), maxL: Math.floor((d - 3.6) * 2) / 2 }, // 右邊留 1.1 m，走得到電梯
     zones: { F: [0, 0, f, F1], H: [0, F1, f, H1], B: [0, H1, f, d], N: [f, 0, w, nook], W: [f, lift, w, bath], U: [f, bath, w, d], A: [0, 0, f, d] },
   };
 }
+export const frameOf = (D) => frame(D.size, D.plans);
+export const serverOf = (fr) => ['garage', ...DEFAULT_ORDER].find((f) => planOf(f, fr).L.some((r) => r.u === 'server')) ?? null, hasCar = (fr) => planOf('garage', fr).L[0].u === 'garage'; // 機房在哪一層（沒有就是 null）、一樓是不是車庫
 
 // 五樓往屋頂的樓梯比別層高 1.5 m：25 階、每階 19.6 × 21 cm，第一段從樓梯間前面 1.06 m 就開始走
 export const TOP = { n: 25, go: 0.21, first: 17, front: 1.06, w: 0.82, arrive: 0.83 };
 // 車庫後牆：停車位要 5.5 m 深。戶外淋浴：讓開過濾設備
-export const garageZ = (fr) => Math.max(fr.zones.F[3], 5.6);
+export const garageZ = garageEnd;
 export const showerZ = (fr) => r2(Math.max(fr.lift + 1.75, Math.min(fr.d - 2.4, fr.lift + 2.1)));
 
 // 屋頂三種做法。lane 可以調長、寬和水深，jet 是一體成型的逆流池，none 鋪成庭院
@@ -55,15 +58,20 @@ export const DEFAULT_ORDER = ['ai', 'play', 'bed', 'live'];
 // 屋頂沒有泳池時，名字跟著換成庭院
 export const floorName = (k, pool, short) => (k === 'pool' && pool.kind === 'none' ? (short ? '庭院' : '屋頂庭院') : FLOORS[k][short ? 'short' : 'name']);
 export const floorTitle = (i, k, pool) => (i === 5 ? (pool.kind === 'none' ? '屋頂庭院' : '屋頂泳池') : `${i + 1}F ${FLOORS[k].name}`);
-export const roomsOf = (k, pool, size) => (k === 'pool' && pool.kind === 'none' ? ROOMS[k].map(([n, ...r]) => [n === '泳池' ? '庭院' : n, ...r]) : k === 'ai' && size === 's' ? ROOMS[k].filter(([n]) => n !== '電力間') : ROOMS[k]);
+export const tagsOf = (k, fr) => lay(k, fr).all.filter((r) => r.side !== 'N' || r.u !== 'empty').map((r) => [roomName(r), r.main, 0.5, r.side === 'N' ? 0.4 : 0.5, r.side === 'R' ? 1 : r.b - r.a < 1.5 ? 2 : 0, r.id]); // 照隔間列房間，最後一格是那一間的代號
+export function roomsOf(k, pool, fr) {
+  if (k === 'pool') return pool.kind === 'none' ? ROOMS[k].map(([n, ...r]) => [n === '泳池' ? '庭院' : n, ...r]) : ROOMS[k];
+  if (fr.plans[k]) return tagsOf(k, fr);
+  return k === 'ai' && fr.key === 's' ? ROOMS[k].filter(([n]) => n !== '電力間') : ROOMS[k];
+}
 
 // 房間名稱標籤 [文字, 區域, x 比例, z 比例, 次要]。次要：1 只在大畫面標，也不列進樓層清單；2 只是窄畫面不標
 export const ROOMS = {
-  garage: [['車庫', 'F', 0.36, 0.5], ['玄關', 'N', 0.5, 0.5], ['健身區', 'B', 0.5, 0.55], ['衛浴', 'W', 0.5, 0.5, 1], ['配電', 'U', 0.5, 0.5, 1]],
+  garage: [['車庫', 'F', 0.36, 0.5], ['玄關', 'N', 0.5, 0.5], ['健身房', 'B', 0.5, 0.55], ['衛浴', 'W', 0.5, 0.5, 1], ['電力間', 'U', 0.5, 0.5, 1]],
   ai: [['工作室', 'F', 0.5, 0.52], ['咖啡角', 'N', 0.5, 0.6], ['伺服器機房', 'B', 0.4, 0.36], ['電力間', 'B', 0.85, 0.85], ['衛浴', 'W', 0.5, 0.5, 1], ['管道間', 'U', 0.5, 0.5, 1]],
-  play: [['書房客房', 'F', 0.5, 0.5], ['小酒吧', 'N', 0.5, 0.6], ['劇院', 'B', 0.42, 0.55], ['衛浴', 'W', 0.5, 0.5, 1], ['管道間', 'U', 0.5, 0.5, 1]],
-  bed: [['臥室', 'F', 0.5, 0.34], ['梳妝角', 'N', 0.5, 0.6], ['更衣室', 'H', 0.5, 0.2], ['湯屋', 'B', 0.5, 0.5], ['廁所', 'W', 0.5, 0.5, 1], ['洗衣間', 'U', 0.5, 0.5, 2]],
-  live: [['客廳', 'F', 0.5, 0.6], ['酒吧角', 'N', 0.5, 0.6], ['餐廳', 'H', 0.4, 0.6], ['廚房', 'B', 0.5, 0.45], ['衛浴', 'W', 0.5, 0.5, 1], ['管道間', 'U', 0.5, 0.5, 1]],
+  play: [['書房客房', 'F', 0.5, 0.5], ['吧台', 'N', 0.5, 0.6], ['劇院', 'B', 0.42, 0.55], ['衛浴', 'W', 0.5, 0.5, 1], ['管道間', 'U', 0.5, 0.5, 1]],
+  bed: [['臥室', 'F', 0.5, 0.34], ['梳妝角', 'N', 0.5, 0.6], ['更衣室', 'H', 0.5, 0.2], ['湯屋', 'B', 0.5, 0.5], ['衛浴', 'W', 0.5, 0.5, 1], ['洗衣間', 'U', 0.5, 0.5, 2]],
+  live: [['客廳', 'F', 0.5, 0.6], ['吧台', 'N', 0.5, 0.6], ['餐廳', 'H', 0.4, 0.6], ['廚房', 'B', 0.5, 0.45], ['衛浴', 'W', 0.5, 0.5, 1], ['管道間', 'U', 0.5, 0.5, 1]],
   pool: [['泳池', 'A', 0.4, 0.35], ['日光甲板', 'A', 0.5, 0.86]],
 };
 
@@ -107,7 +115,7 @@ export const defaultItems = (floor, fr, kind) => place(floor === 'pool' && kind 
 
 // 機房設備依等級增減
 export function fixedItems(floor, fr, racks) {
-  const list = place(FIX[floor], fr, floor);
+  if (fr.plans[floor]) return gear(floor, fr, racks); const list = place(FIX[floor], fr, floor);
   if (floor === 'ai') {
     const [, z0] = fr.zones.B, room = fr.f, n = Math.min(racks, Math.floor((room - 1.96) / 0.66 + 1e-6)); // 機櫃旁要留 1.2 m 走道
     const x0 = 0.45, z = r2(z0 + 1.85);
@@ -116,6 +124,19 @@ export function fixedItems(floor, fr, racks) {
     list.push({ t: 'gas', x: r2(room - 0.28), z: r2(z0 + 1.75), r: 0 });
     list.push({ t: 'ups', x: 0.8, z: r2(fr.d - 0.48), r: 180 }, { t: 'panel', x: r2(room - 0.6), z: r2(fr.d - 0.16), r: 180 });
   }
+  return list;
+}
+
+// 改過隔間的樓層：只有機房和電力間的設備是固定的，馬桶、廚具那些都能自己搬
+function gear(floor, fr, racks) {
+  const { L, R } = lay(floor, fr), list = [], S = L.find((r) => r.u === 'server'), P = [...L, ...R].find((r) => r.u === 'power'), add = (t, x, z, r) => list.push({ t, x: r2(x), z: r2(z), r });
+  if (S && S.b - S.a > 3.2) { // 一排機櫃站在房間中段，前後和旁邊都走得到
+    const { a, b, c } = S, z = c && c[1] < b - 0.3 ? Math.max(a + 1.85, Math.min(c[1] + 0.55, b - 1.45)) : a + 1.85, W = c && c[0] < z + 0.54 && c[1] > z - 0.54 ? S.main[2] : fr.f, n = Math.min(racks, Math.max(1, Math.floor((W - 1.96) / 0.66 + 1e-6)));
+    for (let i = 0; i <= n; i++) add(i < n ? 'rack' : 'crac', 0.45 + i * 0.66, z, 180);
+    if (c && c[1] < b - 0.6) add('gas', fr.f - 0.28, c[1] + 0.45, 0); else if (c && c[0] > a + 0.6) add('gas', fr.f - 0.28, c[0] - 0.35, 0); else add('gas', S.main[2] - 0.28, S.door?.axis === 'z' && S.door.a < a + 1.2 ? b - 0.3 : a + 0.3, 0);
+    if (!P && b - z >= 2.25) { add('ups', 0.8, b - 0.48, 180); add('panel', 2, b - 0.16, 180); }
+  }
+  if (P) { const [x0, , x1, z1] = P.main, side = P.side === 'R', v = !!P.via; if (S) side ? add('ups', v ? x0 + 0.48 : x1 - 0.48, z1 - 0.73, v ? 90 : 270) : add('ups', x0 + 0.8, z1 - 0.48, 180); add('panel', side && !v ? x0 + 0.55 : x1 - 0.6, z1 - 0.16, 180); }
   return list;
 }
 
@@ -128,7 +149,7 @@ export function footprint(i) {
 
 // 每層的隔間牆（自由帶內）與服務帶開口
 export function partitions(floor, fr) {
-  const { f, nook, stair, lift, bath, d, w, zones } = fr, bz = zones.B[1], small = fr.key === 's', out = [];
+  if (fr.plans[floor]) return lay(floor, fr).walls; const { f, nook, stair, lift, bath, d, w, zones } = fr, bz = zones.B[1], small = fr.key === 's', out = [];
   const X = (at, a, b, open = [], o = {}) => out.push({ axis: 'x', at: r2(at), a: r2(a), b: r2(b), open, ...o });
   const Z = (at, a, b, open = [], o = {}) => out.push({ axis: 'z', at: r2(at), a: r2(a), b: r2(b), open, ...o });
   const lobby = floor === 'ai' || floor === 'play', iron = floor === 'ai' ? { color: '#3a4749' } : {}; // 這兩層後半間要關起來，所以留一小段走道通衛浴
@@ -154,6 +175,7 @@ export function partitions(floor, fr) {
 
 // 外牆開口。右側貼著地界，只能用看不透的固定玻璃磚；左側離地界滿 1 m（side）才能開窗
 export function skin(floor, fr, side = true) {
+  if (fr.plans[floor] && !fr.plans[floor].raw) { const k = lay(floor, fr).skin; return { ...k, left: k.left.map((o) => ({ ...o, kind: side ? 'window' : 'block' })) }; }
   const { w, d, f, nook, lift, zones } = fr, bz = zones.B[1];
   const stairWin = { a: nook + 0.5, b: nook + 2.7, sill: 0.9, head: 2.7, kind: 'block' }, bathWin = { a: lift + 1.1, b: lift + 2, sill: 1.6, head: 2.3, kind: 'block' }, left = (...l) => l.map(([a, b, sill = 1.1, head = 2.5]) => ({ a, b, sill, head, kind: side ? 'window' : 'block' }));
   const right = [stairWin, bathWin], nookWin = { a: f + 0.35, b: w - 0.35, sill: 0.45, head: 2.7, kind: 'window' };
@@ -168,6 +190,7 @@ export function skin(floor, fr, side = true) {
 
 // 地坪材質：[區域或矩形, 種類]
 export function finishes(floor, fr) {
+  if (fr.plans[floor]) return lay(floor, fr).floors;
   const { f, w, d, nook, stair, lift, zones } = fr, bz = zones.B[1], strip = [f, 0, w, nook], wet = [f, lift, w, d];
   const gz = garageZ(fr);
   if (floor === 'garage') return [[[0, 0, f - 1.25, gz], 'epoxy'], [[f - 1.25, 0, f, bz], 'stone'], [[0, gz, f - 1.25, bz], 'stone'], [[f, 0, w, lift], 'stone'], [[0, bz, f, d], 'rubber'], [wet, 'wet']];

@@ -1,6 +1,7 @@
 // 擺放檢查：家具有沒有撞在一起、擋到門、卡到樓梯。純計算，不碰畫面。
 import { ITEMS, gapTo } from './catalog.js';
 import { footprint, partitions, fixedItems, poolBox, showerZ, TOP } from './plan.js';
+import { lay } from './rooms.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
 const over = (a, b, gap = 0) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > gap && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > gap;
@@ -12,11 +13,11 @@ export function blocks(floor, fr, racks, pool, top) {
     const q = poolBox(fr, pool), sz = showerZ(fr); if (q) out.push([[q.x0, q.z0, q.x1, q.z1], '在水裡'], [[f + 0.2, lift + 0.25, w - 0.2, lift + 1.25], '過濾設備']);
     out.push([[f, nook, w, lift], '樓梯間或電梯'], [[w - 1.05, sz - 0.45, w - 0.15, sz + 0.45], '戶外淋浴'], [[f - 0.8, nook, f, nook + TOP.arrive], '擋到樓梯間的門', 1], lifts); return out;
   }
-  out.push([[f, nook, w, lift], '樓梯或電梯'], [[f, lift, w, d], '衛浴或管道間'], lifts);
+  const own = !!fr.plans[floor]; out.push([[f, nook, w, lift], '樓梯或電梯'], ...(own ? [] : [[[f, lift, w, d], '衛浴或管道間']]), lifts); if (own) for (const q of lay(floor, fr).lane) out.push([q, '擋到走道', 1]);
   if (top) { const z = nook - TOP.front; out.push([[f, z, f + 1, nook], '往屋頂的樓梯'], [[f, z - 0.6, f + 1, z], '擋到樓梯口', 1], [[f + 1, nook - 0.6, w - 0.1, nook], '擋到樓梯口', 1]); } else out.push([[f + 0.1, nook - 0.6, w - 0.1, nook], '擋到樓梯口', 1]);
   for (const p of partitions(floor, fr)) {
     const t = (p.t || 0.14) / 2, box = (a, b, g) => (p.axis === 'x' ? [a, p.at - g, b, p.at + g] : [p.at - g, a, p.at + g, b]); let u = p.a;
-    for (const o of [...p.open].sort((a, b) => a.a - b.a)) { if (o.kind === 'door' || o.kind === 'gap') { if (o.a > u) out.push([box(u, o.a, t), '牆']); out.push([box(o.a + 0.08, o.b - 0.08, 0.5), '擋到門', 1]); u = o.b; } }
+    for (const o of [...p.open].sort((a, b) => a.a - b.a)) { if (o.kind === 'door' || o.kind === 'gap') { if (o.a > u) out.push([box(u, o.a, t), '牆']); const q = box(o.a + 0.08, o.b - 0.08, 0.5); if (own && o.swing) q[(p.axis === 'x' ? 1 : 0) + (o.swing.to > 0 ? 2 : 0)] += o.swing.to * 0.3; out.push([q, '擋到門', 1]); u = o.b; } }
     if (p.b > u) out.push([box(u, p.b, t), '牆']);
   }
   if (floor === 'garage') out.push([[f + 0.35, 0, f + 1.4, 0.8], '擋到大門', 1]);

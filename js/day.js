@@ -1,6 +1,8 @@
 // 住進去過一天：照你的格局和家具排行程，算出每一刻小人在哪裡、在做什麼。純計算，同一個設計、同一天，結果永遠一樣，所以時間可以前後拉。
-import { frame, fixedItems, showerZ, doorsOf } from './plan.js';
+import { frameOf, fixedItems, showerZ, doorsOf } from './plan.js';
+import { lay, roomAt } from './rooms.js';
 import { ITEMS } from './catalog.js';
+import { shownPlans } from './replan.js';
 import { Nav, spin } from './nav.js';
 
 const D2R = Math.PI / 180, STEP = 0.86, TAU = Math.PI * 2, pace = (L) => Math.min(3.7, 2.5 + L * 0.13); // 一步多長、走路每秒幾公尺（時間是快轉的，路遠就走快一點）
@@ -14,10 +16,20 @@ const USE = {
   kitchen: front(0.62, [0.96, 0.6]), fridge: front(0.8), vanity: front(0.56, [0.4, -0.4]), basin: front(0.55), rack: front(0.95), ups: front(0.85), board: front(0.62, [0.1, 0.4]), coffeebar: front(0.64, [-0.3, 0]), printer: front(0.7), arcade: front(0.66), bbq: front(0.68, [-0.3, 0]), planter: front(0.6), dumbbell: front(0.7), powerrack: front(1.12), shelf: front(0.6), umbrella: front(0.42), bike: { s: [[0.55, 0], [-0.55, 0]], r: -90 },
   wardrobe: front(0.72, [0.2, -0.3]), toolcab: front(0.66), treadmill: { p: [0, -0.1], y: 0.2, s: [[0, -1.25], [0.8, -0.2], [-0.8, -0.2]], r: 0 }, mat: { p: [0, 0], s: [[0.55, 0], [-0.55, 0]], r: 90 }, outshower: { p: [0, 0.04], y: 0.04, s: [[0, 0.7], [-0.7, 0], [0.7, 0]], r: 0 },
   'bed:lie': seat([0.44, 0.03], 0.56, [[1.74, 0.45], [0.6, 1.42], [-1.74, 0.45], [-0.6, 1.42]]), 'sofabed:lie': seat([0.1, 0.06], 0.36, [[0, 0.85], [0.8, 0.85]], 90), 'rack:fan': { s: [[0, 1.35], [0, 1.2], [0, 0.95]], r: 180 }, 'sofa:lie': seat([0.1, 0.1], 0.49, [[0.3, 0.86], [-0.3, 0.86]], 90),
+  // 坐著、躺著用的
+  cornersofa: seat([0.03, -0.3], 0.48, [[0.03, 1.3], [-0.81, 1.3]]), massage: seat([0, 0.02], 0.47, [[0, 1.12], [-0.85, 0.6], [0.85, 0.6]]), hangchair: seat([0, 0.08], 0.5, [[0, 0.9], [-0.6, 0.85], [0.6, 0.85]]), beanbag: seat([0, 0.06], 0.36, [[0, 0.86], [-0.8, 0.3], [0.8, 0.3]]), swing: seat([0.32, 0.04], 0.46, [[0.32, 0.95], [0, 1]]),
+  longtable: seat([0, 0.68], 0.47, [[0, 1.36], [0.37, 1.36]], 180), smalldesk: seat([0, 0.27], 0.49, [[-0.35, 0.95], [0.35, 0.95], [-1, 0.3]], 180), esports: seat([0, 0.33], 0.47, [[1.15, 0.35], [-1.15, 0.35], [0, 1.05]], 180), teatable: seat([0, -0.66], 0.47, [[0.5, -1.3], [-0.5, -1.3], [0, -1.35]]), mahjong: seat([0, 0.67], 0.46, [[0.5, 1.3], [-0.5, 1.3]], 180), grandpiano: seat([0, 0.95], 0.47, [[1.1, 0.95], [-1.1, 0.95], [0, 1.5]], 180), drums: seat([0, -0.52], 0.49, [[0, -1.1], [0.4, -1.1], [-0.4, -1.1]]), spinbike: seat([0, -0.22], 0.95, [[0.68, -0.2], [-0.68, -0.2]]), sauna: seat([0, -0.02], 0.465, [[0.46, 1.1], [0.3, 1.15]]),
+  'singlebed:lie': seat([0, 0.05], 0.55, [[0.95, 0.4], [-0.95, 0.4], [0, 1.45]]), 'bunk:lie': seat([0, 0.05], 0.48, [[0.95, -0.1], [-0.95, 0.2], [0.95, -0.6]]), 'cornersofa:lie': seat([1.02, 0.14], 0.476, [[0.95, 1.3], [1.8, 0.5]]), gazebo: seat([0, 0.42], 0.425, [[0, 1.35], [0.6, 1.35], [-0.6, 1.35]], 90), 'gazebo:lie': seat([0, 0.42], 0.425, [[0, 1.35], [0.6, 1.35], [-0.6, 1.35]], 90),
+  tatami: { p: [0, -0.64], y: 0.273, h: 0, s: [[0, -1.35], [0.6, -1.35], [-0.6, -1.35]], r: 0 }, tent: { p: [0, 0.3], y: 0.18, h: 0, s: [[0, 1], [0.35, 1], [-0.35, 1]], r: 0 }, slide: { p: [0, 0.92], y: 0.15, h: 0, s: [[0, 1.45], [0.4, 1.45], [-0.4, 1.45]], r: 0 }, climbwall: { p: [0, 0.06], y: 1.03, s: [[0, 0.88], [0.6, 0.88], [-0.6, 0.88]], r: 180 }, trampoline: { p: [0, -0.05], y: 0.28, s: [[0, -1], [-1, 0], [1, 0]], r: 0 },
+  // 站著用的
+  minikitchen: front(0.72, [0.5, 0]), vending: front(0.82, [0.1, -0.4]), easel: front(0.85, [-0.15]), popcorn: front(0.68), karaoke: front(0.74, [-0.28, 0.32]), mirror: front(0.65), toys: front(0.55), laundry: front(0.67, [-0.4, 0.4]), dryrack: front(0.65, [-0.2, 0.25]), altar: front(0.72), cattree: front(0.68), dogbed: front(0.75), aquarium: front(0.65), claw: front(0.85, [-0.05, 0.4]), billiard: front(1, [0.4, -0.4]), pingpong: { s: [[1.8, 0.2], [1.75, -0.4]], r: -90 }, darts: front(0.7), guitar: front(0.68, [-0.44, 0.43]), dj: { s: [[0, -0.75], [0.6, -0.7], [-0.6, -0.7]], r: 0 }, punchbag: front(0.8), telescope: { s: [[0, -0.85], [0.85, -0.4], [-0.85, -0.4]], r: 0 }, growshelf: front(0.65), giantduck: front(1.22), firepit: front(0.93), veggie: front(0.82, [-0.15, 0.4]), fireplace: front(0.65), outscreen: front(0.75), tree: front(1),
 };
 const SEATS = { // 坐得下好幾個人的家具：每個位子一個
   sofa: [0, -0.76, 0.76].map((x) => seat([x, 0.17], 0.47, [[x, 0.86], [x * 0.6 + 0.2, 0.86], [x < 0 ? -1.65 : 1.65, 0.3]])), sofabed: [-0.5, 0.5].map((x) => seat([x, 0.13], 0.38, [[x, 0.85], [x * 1.6, 0.85]])), outsofa: [-0.5, 0.5].map((x) => seat([x, 0.18], 0.45, [[x, 0.85], [x * 1.4, 0.85]])), island: [0, -0.65, 0.65].map((x) => seat([x, 0.5], 0.7, [[x, 1.05], [x * 1.4, 1.05]], 180)),
   meet: [[0, 0.6, 180], [-0.55, -0.32, 60], [0.55, -0.32, -60]].map(([x, z, r]) => seat([x, z], 0.46, [[x * 1.95, z * 1.95], [x * 1.95 + 0.3, z * 1.95], [x * 1.95 - 0.3, z * 1.95]], r)), hottub: [[0, 0.42, 180], [0.42, 0, -90], [0, -0.42, 0], [-0.42, 0, 90]].map(([x, z, r]) => seat([x, z], 0.42, [[x * 3.35, z * 3.35], [z * 3.35, x * 3.35], [-z * 3.35, -x * 3.35]], r)),
+  cornersofa: [seat([0.03, -0.3], 0.48, [[0.03, 1.3], [-0.81, 1.3]]), seat([-0.81, -0.3], 0.48, [[-0.81, 1.3], [0.03, 1.3]]), seat([0.95, 0.62], 0.476, [[0.95, 1.3], [1.8, 0.6]])], longtable: [[0, 1], [0, -1], [-0.74, 1], [0.74, 1], [-0.74, -1], [0.74, -1]].map(([x, k]) => seat([x, 0.68 * k], 0.47, [[x, 1.36 * k], [x ? x * 2.1 : 0.37, (x ? 0.75 : 1.36) * k]], k > 0 ? 180 : 0)),
+  mahjong: [[0, 0.67, 180], [0.67, 0, -90], [-0.67, 0, 90], [0, -0.67, 0]].map(([x, z, r]) => seat([x, z], 0.46, x ? [[x * 1.94, 0.5], [x * 1.94, -0.5]] : [[0.5, z * 1.94], [-0.5, z * 1.94]], r)), teatable: [seat([0, -0.66], 0.47, [[0.5, -1.3], [-0.5, -1.3], [0, -1.35]]), seat([-0.42, 0.72], 0.46, [[-0.42, 1.3], [-0.8, 1.3]], 180), seat([0.42, 0.72], 0.46, [[0.42, 1.3], [0.8, 1.3]], 180)],
+  tatami: [[0, -0.64, 0], [0, 0.64, 180], [0.83, 0, -90], [-0.83, 0, 90]].map(([x, z, r]) => ({ p: [x, z], y: 0.273, h: 0, s: x ? [[x * 1.87, 0], [x * 1.87, 0.5], [x * 1.87, -0.5]] : [[0, z * 2.1], [0.6, z * 2.1], [-0.6, z * 2.1]], r })), swing: [seat([0.32, 0.04], 0.46, [[0.32, 0.95], [0, 1]]), seat([-0.2, 0.04], 0.46, [[-0.2, 0.95], [0, 1]])], gazebo: [seat([0.4, 0.78], 0.41, [[0.4, 1.35], [0, 1.4]]), seat([-0.4, 0.78], 0.41, [[-0.4, 1.35], [0, 1.4]])],
 }; SEATS.dining = SEATS.outdining = [[0.42, 1], [-0.42, 1], [0.42, -1], [-0.42, -1]].map(([x, k]) => seat([x, 0.6 * k], 0.46, [[x, 1.25 * k], [x * 3, 0.65 * k]], k > 0 ? 180 : 0));
 const GAP = 0.34, SLOTS = [[], [[0, 0]], [[0.04, -0.27], [0.04, 0.27]], [[0.28, -0.29], [0.28, 0.29], [-0.26, 0]], [[0.28, -0.29], [0.28, 0.29], [-0.26, 0.29], [-0.26, -0.29]]]; // 一群人進電梯：前後差幾秒、各站哪裡（先進去的站裡面）
 const wide = ([x, z]) => 0.992 * z - 0.124 * x; // 從跟著走的鏡頭看過去，這個點在畫面的左右哪裡
@@ -30,7 +42,7 @@ const HOME = { bed: 'bed', sofa: 'live', kitchen: 'live', dining: 'live', island
 
 export class Day {
   constructor(D, C, n, run, extra = {}) { // n：第幾天。run：劇本，一件一件事吐出來。extra：貓來了沒之類的
-    Object.assign(this, extra); this.D = D; this.C = C; this.n = n; this.fr = frame(D.size); this.order = ['garage', ...D.order, 'pool']; this.navs = {}; this.segs = []; this.events = []; const { fr } = this, mid = (fr.stair + fr.lift) / 2;
+    D = { ...D, plans: shownPlans(D) }; Object.assign(this, extra); this.D = D; this.C = C; this.n = n; this.fr = frameOf(D); this.order = ['garage', ...D.order, 'pool']; this.navs = {}; this.segs = []; this.events = []; const { fr } = this, mid = (fr.stair + fr.lift) / 2;
     this.gate = [fr.f - 0.48, mid]; this.cab = [fr.f + 0.93, mid]; this.me = null; this.crew = []; this.T = 0; this.walked = [[0, 0]]; this.rode = [[0, 0]]; this.swum = [[0, 0]]; this.rides = [];
     for (const e of run(this)) if (e?.at) this.live(e); this.total = this.T; this.start = this.events[0].h; this.end = this.events[this.events.length - 1].h1;
   }
@@ -38,16 +50,21 @@ export class Day {
   nav(f) { return (this.navs[f] ||= new Nav(f, this.D)); }
   lv(f) { return this.order.indexOf(f); }
   open(f) { return !this.D.later.includes(f); }
-  things(f) { const { fr, D } = this, ok = this.open(f); return [...(ok ? D.items[f] : []), ...(f === 'pool' ? [{ t: 'outshower', x: fr.w - 0.6, z: showerZ(fr), r: 270 }] : fixedItems(f, fr, D.racks).filter((i) => ok || (f === 'ai' && ['rack', 'ups'].includes(i.t))))]; } // 空著的樓層什麼都沒有，機房例外
+  things(f) { const { fr, D } = this, ok = this.open(f); return [...(ok ? D.items[f] : []), ...(f === 'pool' ? [{ t: 'outshower', x: fr.w - 0.6, z: showerZ(fr), r: 270 }] : fixedItems(f, fr, D.racks).filter((i) => ok || ['rack', 'ups'].includes(i.t)))]; } // 空著的樓層什麼都沒有，機房例外
   all(t) { return this.order.flatMap((f) => this.things(f).filter((i) => i.t === t).map((i) => ({ f, i }))); }
-  put({ f, i }, how = i.t, u = USE[how]) { if (!u) return { f, i, t: i.t }; const w = this.stand(f, i, u); return { f, s: w.s, p: u.p ? spin(i, ...u.p) : null, y: u.y || 0, h: u.h || 0, r: (i.r + w.r) * D2R, t: i.t, i }; }
+  put({ f, i }, how = i.t, u = USE[how]) { if (!u) return { f, i, t: i.t }; let w = this.stand(f, i, u); if (w.c >= 45 && u === USE[i.t]) for (const q of SEATS[i.t] || []) { const v = this.stand(f, i, q); if (v.c < w.c) { w = v; u = q; } } return { f, s: w.s, p: u.p ? spin(i, ...u.p) : null, y: u.y || 0, h: u.h || 0, r: (i.r + w.r) * D2R, t: i.t, i }; }
   stand(f, i, u) { // 站在哪一邊用：正面最好。正面被別的家具或牆擋死了，就改站側面，再不行站後面
     const nav = this.nav(f), [w, l] = ITEMS[i.t]?.s || [0, 0], g = u.s[0][1] - l / 2, ways = [[u.s, u.r]]; if (!u.p && u.r === 180) ways.push([[[w / 2 + g, 0]], 270], [[[-w / 2 - g, 0]], 90], [[[0, -l / 2 - g]], 0]);
-    let b = null; for (const [q, r] of ways) { const s = nav.best(q.map((v) => spin(i, ...v))), c = nav.cost(...s); if (!b || c < b.c) b = { s, r, c }; if (c < 45) break; } return b;
+    let b = null; for (const [q, r] of ways) { const s = nav.best(q.map((v) => spin(i, ...v))), c = nav.cost(...s); if (!b || c < b.c) b = { s, r, c }; if (c < 45) break; }
+    if (b.c >= 45) { const [x, z] = u.p || [0, 0], e = 0.32; for (const [v, r] of [[[w / 2 + e, z], 270], [[-w / 2 - e, z], 90], [[x, l / 2 + e], 180], [[x, -l / 2 - e], 0]]) { const s = spin(i, ...v), c = nav.cost(...s); if (c < Math.min(b.c >= 400 ? 400 : 45, b.c)) b = { s, r: u.p ? u.r : r, c }; } } // 還是不行，就從四邊隨便找一邊擠進去
+    if (b.c >= 400) { const s = nav.free(i.x, i.z); if (s) b = { s, r: ((Math.atan2(i.x - s[0], i.z - s[1]) / D2R - i.r) % 360 + 360) % 360, c: 45 }; } return b; // 四邊都是牆：站在最近的空地上，不要跑到牆裡或房子外面
   }
   spot(w) { if (typeof w !== 'string') return { y: 0, h: 0, ...w, s: this.nav(w.f).best(w.s), r: (w.r || 0) * D2R }; const [t] = w.split(':'), got = this.all(t); if (!got.length) return null; return this.put(got.find((o) => o.f === HOME[t]) || got[0], w); } // 平常在哪一層就先用那一層的
   first(...list) { for (const w of list) { const s = w && this.spot(w); if (s) return s; } return null; } // 最好的那一件
-  near(...list) { let best = null, far = 1e9; const lv = this.me ? this.lv(this.me.f) : 0; list.forEach((w, k) => { const [t] = w.split(':'); for (const o of this.all(t)) { const c = Math.abs(this.lv(o.f) - lv) * 10 + k; if (c < far) { far = c; best = [o, w]; } } }); return best && this.put(...best); } // 最近的那一件：耍廢的時候用
+  near(...list) { let best = null, far = 1e9; const lv = this.me ? this.lv(this.me.f) : 0; list.forEach((w, k) => { const [t] = w.split(':'); for (const o of this.all(t)) { const c = Math.abs(this.lv(o.f) - lv) * 99 + k; if (c < far) { far = c; best = [o, w]; } } }); return best && this.put(...best); } // 最近的那一件：耍廢的時候用
+  room({ f, i }) { if (!this.D.plans[f]) return f; const r = roomAt(lay(f, this.fr), i.x, i.z); return r ? r.sp : -1; } // 在哪個空間。沒隔過間的樓層整層算一間
+  beside(o, ...list) { const r = this.room(o); for (const t of list) { const i = this.things(o.f).find((i) => i.t === t && this.room({ f: o.f, i }) === r); if (i) return this.put({ f: o.f, i }, t); } return null; } // 跟這件家具同一間的
+  here(w) { return this.spot(this.D.plans[w.f] ? { ...w, s: [this.clear(w.f, [0.6, 0.6, this.fr.f - 0.5, this.fr.d - 0.6], w.s[0])] } : w); } // 站在空地上。隔過間的樓層，原本那個位置可能變成牆，改找附近最空的
   // ---- 一群人站哪裡、坐哪裡 ----
   seats(f, ...list) { return list.flatMap((t) => this.things(f).filter((i) => i.t === t).flatMap((i) => (SEATS[t] || [USE[t]]).map((u) => this.put({ f, i }, t, u)))); } // 這一層的每一個位子
   face([x, z], [a, b]) { return Math.atan2(a - x, b - z); }
