@@ -25,6 +25,7 @@ const HAUL = ['box', 'pillow', 'duck', 'sack'], voice = (x) => (/^[0-2]>/.test(x
 const long = (p) => { let n = 0; for (let i = 1; i < p.length; i++) n += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return n; };
 const along = (p, d) => { for (let i = 1; i < p.length; i++) { const [a, b] = [p[i - 1], p[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d <= L) return L && d > 0 ? [a[0] + ((b[0] - a[0]) * d) / L, a[1] + ((b[1] - a[1]) * d) / L] : a; d -= L; } return p[p.length - 1]; }; // 沿著這條路走了 d 公尺，人在哪
 const bend = (p, r = 0.8) => p.flatMap((v, i) => { const u = p[i - 1], w = p[i + 1]; if (!u || !w) return [v]; const at = (q) => { const L = Math.hypot(q[0] - v[0], q[1] - v[1]), c = Math.min(r, L / 2) / (L || 1); return [v[0] + (q[0] - v[0]) * c, v[1] + (q[1] - v[1]) * c]; }, a = at(u), b = at(w); return [0, 0.25, 0.5, 0.75, 1].map((t) => [0, 1].map((n) => (1 - t) ** 2 * a[n] + 2 * t * (1 - t) * v[n] + t * t * b[n])); }); // 走在馬路上，轉彎走弧線
+const turns = (a) => (a.length < 2 ? [a] : a.flatMap((x, i) => turns(a.filter((_, j) => j !== i)).map((r) => [x, ...r]))); // 所有的排法
 const HOME = { bed: 'bed', sofa: 'live', kitchen: 'live', dining: 'live', island: 'live', desk: 'ai', rack: 'ai', board: 'ai', cinema: 'play', recliner: 'play', arcade: 'play', piano: 'play', treadmill: 'garage' }; // 同一種家具有好幾件時，先用這一層的
 
 export class Day {
@@ -58,7 +59,7 @@ export class Day {
     const nav = this.nav(f), { fr } = this; let b = null; for (let x = 0.7; x < fr.f - 0.2; x += 0.2) for (let z = 0.8; z + gap * (n - 1) < fr.d - 0.6; z += 0.2) { let s = Math.abs(x - fr.f * 0.62) * 0.3 + Math.abs(z + (gap * (n - 1)) / 2 - fr.d * 0.45) * 0.12; for (let k = 0; k < n; k++) s += (nav.cost(x, z + k * gap) - 1) * 1.5 + 1.2 * Math.max(0, 1 - Math.abs(z + k * gap - gate) / 0.5); if (!b || s < b.s) b = { x, z, s }; } return Array.from({ length: n }, (_, k) => ({ f, s: [b.x, b.z + k * gap], y: 0, h: 0, r: -Math.PI / 2 }));
   }
   clear(f, [x0, z0, x1, z1] = [0.8, 0.9, this.fr.f - 0.5, this.fr.d - 0.9], want = null, shun = null) { // 這一塊裡面最空的地方。want：靠近這裡；shun：離這裡一公尺以上，也不要跟他前後疊在一起
-    const nav = this.nav(f); let b = null; for (let x = x0; x <= x1 + 1e-6; x += 0.2) for (let z = z0; z <= z1 + 1e-6; z += 0.2) { let s = (want ? Math.hypot(x - want[0], z - want[1]) * 0.9 : 0) + (shun ? Math.max(0, 1.05 - Math.hypot(x - shun[0], z - shun[1])) * 60 + Math.max(0, 0.6 - Math.abs(wide([x, z]) - wide(shun))) * 25 : 0); for (let i = 0; i < 24; i++) { const r = i % 2 ? 1.15 : 0.6, a = (i * TAU) / 24; s += Math.min(6, nav.cost(x + Math.sin(a) * r, z + Math.cos(a) * r) - 1); } s += (nav.cost(x, z) - 1) * 4; if (!b || s < b.s) b = { p: [x, z], s }; } return b.p;
+    const nav = this.nav(f); let b = null; for (let x = x0; x <= x1 + 1e-6; x += 0.2) for (let z = z0; z <= z1 + 1e-6; z += 0.2) { let s = (want ? Math.hypot(x - want[0], z - want[1]) * 0.9 + (nav.along(want, [x, z])[1] >= 400 ? 500 : 0) : 0) + (shun ? Math.max(0, 1.05 - Math.hypot(x - shun[0], z - shun[1])) * 60 + Math.max(0, 0.6 - Math.abs(wide([x, z]) - wide(shun))) * 25 : 0); for (let i = 0; i < 24; i++) { const r = i % 2 ? 1.15 : 0.6, a = (i * TAU) / 24; s += Math.min(6, nav.cost(x + Math.sin(a) * r, z + Math.cos(a) * r) - 1); } s += (nav.cost(x, z) - 1) * 4; if (!b || s < b.s) b = { p: [x, z], s }; } return b.p;
   }
   // ---- 排時間 ----
   add(d, o) { const t0 = this.T; this.T += d; this.segs.push({ t0, t1: this.T, f: this.me.f, wear: this.wear, prop: this.prop, ...o }); }
@@ -88,16 +89,23 @@ export class Day {
   // ---- 一群人：每個朋友有自己的時間軸，找路和電梯跟主人用同一套 ----
   idle(d, r) { if (d < 0.01) return; const { me } = this, p = this.segs[this.segs.length - 1]; this.add(d, { k: 'act', x: me.at[0], z: me.at[1], y: 0, h: 0, r: r ?? (p ? this.place(p, p.t1 - 1e-4).r : 0), pose: HAUL.includes(this.prop) ? 'carry' : 'stand' }); }
   span(way) { return way.reduce((n, p) => { const L = long(p); return n + (L < 0.05 ? 0 : L / this.speed(L)); }, 0); }
-  gather(e, G, old) { // 大家一起去下一個地方。隔層的話，電梯等人到齊才開；最後進去的先出來
-    const f = e.at.f, all = [[this, e], ...old.map((p) => [p, G[p.k]])], go = this.T; for (const p of old) { p.dress(G[p.k]); p.idle(go - 0.5 - p.T); } this.tempo = 3;
+  gather(e, G, old) { // 大家一起去下一個地方。誰先走每一種排法都先試走一遍，挑最不會從別人身上穿過去的
+    const who = [this, ...old], Q = ['segs', 'walked', 'rode', 'rides'], kept = who.map((p) => [{ T: p.T, me: p.me, wear: p.wear, prop: p.prop }, Q.map((q) => p[q].length)]), back = () => who.forEach((p, i) => { Object.assign(p, kept[i][0], { me: { ...kept[i][0].me } }); Q.forEach((q, j) => { p[q].length = kept[i][1][j]; }); }), go = this.T;
+    let best = null; for (const o of turns([[this, e], ...old.map((p) => [p, G[p.k]])])) {
+      back(); this.move(e, G, old, o); const end = Math.max(...who.map((p) => p.T)); let n = (end - go) * 0.5; for (let t = go; t < end && !(best && n >= best.n); t += 0.1) { const at = who.map((p) => p.segs[p.seg(t)]).map((s, i) => (s.k === 'ride' ? null : who[i].place(s, t))); at.forEach((a, i) => { for (let j = 0; j < i; j++) if (a && at[j]) n += Math.max(0, 0.4 - Math.hypot(a.x - at[j].x, a.z - at[j].z)) * 10; }); }
+      if (!best || n < best.n - 1e-6) { best = { n, o }; if (n < (end - go) * 0.5 + 0.05) break; }
+    } back(); this.move(e, G, old, best.o);
+  }
+  move(e, G, old, all) { // 隔層的話，電梯等人到齊才開；最後進去的先出來
+    const f = e.at.f, go = this.T; let seq = all; for (const p of old) { p.dress(G[p.k]); p.idle(go - 0.5 - p.T); } this.tempo = 3;
     if (this.me.f !== f) {
-      const { cab, gate } = this, a = this.lv(this.me.f), b = this.lv(f), n = Math.abs(b - a), r0 = this.rode[this.rode.length - 1][1], slot = SLOTS[all.length], list = all.map(([p]) => { const way = []; let at = p.me.at; for (const q of p.me.back || []) { way.push([at, q]); at = q; } way.push(this.nav(p.me.f).path(at, gate)); return { p, way, t: p.T + p.span(way) }; }).sort((x, y) => x.t - y.t); let t = -1;
+      const { cab, gate } = this, a = this.lv(this.me.f), b = this.lv(f), n = Math.abs(b - a), r0 = this.rode[this.rode.length - 1][1], slot = SLOTS[all.length], list = all.map(([p]) => { const way = []; let at = p.me.at; for (const q of p.me.back || []) { way.push([at, q]); at = q; } way.push(this.nav(p.me.f).path(at, gate)); return { p, way, t: p.T + p.span(way) }; }); let t = -1; seq = [...all].reverse();
       list.forEach((x, i) => { const late = Math.max(0, t + GAP - x.t); t = x.t + late; x.p.idle(late); for (const w of x.way) x.p.trail(w); x.p.me.back = null; x.at = [cab[0] + slot[i][0], cab[1] + slot[i][1]]; x.p.straight(x.at, gate); }); const up = Math.max(...list.map((x) => x.p.T)) + 0.15;
       for (const { p, at } of list) { p.idle(up - p.T, -Math.PI / 2); p.add(0.6 + 0.5 * n, { k: 'ride', a, b, r: -Math.PI / 2, at }); p.me.f = f; } this.rode.push([this.T, r0 + n]); this.rides.push(this.T); list.reverse().forEach(({ p, at }, i) => { p.idle(i * GAP, -Math.PI / 2); p.straight(gate, at); });
     } else old.forEach((p, i) => p.idle(i * 0.2 + 0.1));
-    const V = this.tempo, gone = []; for (const [p, g] of all) { // 晚幾步出發，才不會從別人身上穿過去
+    const V = this.tempo, gone = []; for (const [p, g] of seq) { // 晚幾步出發，才不會從別人身上穿過去
       const way = []; let at = p.me.at, best = null; for (const q of p.me.back || []) { way.push([at, q]); at = q; } way.push(p.nav(f).path(at, g.at.s)); p.me.back = null; const line = way.flat(), T = p.T, L = long(line) / V;
-      for (const late of [0, 0.3, 0.6, 0.9, 1.3, 1.7]) { const go = (t) => along(line, (t - T - late) * V); let hit = late * 1.5; for (let t = T; t < T + late + L; t += 0.1) { const a = go(t); for (const o of gone) { const b = o(t); if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.36) hit++; } } if (!best || hit < best.hit - 1e-9) best = { hit, late, go }; }
+      for (const late of [0, 0.3, 0.6, 0.9, 1.3, 1.7]) { if (best && late * 1.5 >= best.hit - 1e-9) break; const go = (t) => along(line, (t - T - late) * V); let hit = late * 1.5; for (let t = T; t < T + late + L && !(best && hit >= best.hit); t += 0.1) { const a = go(t); for (const o of gone) { const b = o(t); if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.36) hit++; } } if (!best || hit < best.hit - 1e-9) best = { hit, late, go }; }
       p.idle(best.late); for (const w of way) p.trail(w); p.me.at = g.at.s; gone.push(best.go);
     } this.tempo = 0;
   }

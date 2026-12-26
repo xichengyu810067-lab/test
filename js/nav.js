@@ -33,7 +33,8 @@ export class Nav {
   along(a, b) { // 走這段直線要付多少，最擠的地方多擠
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 0.05)); let s = 0, m = 0; for (let i = 0; i <= n; i++) { const c = this.cost(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n); s += c; m = Math.max(m, c); } return [(s / (n + 1)) * L, m];
   }
-  path(a, b) {
+  path(a, b) { const k = a + '|' + b; this.seen ||= new Map(); if (!this.seen.has(k)) this.seen.set(k, this.find(a, b)); return this.seen.get(k); } // 同一段路只找一次
+  find(a, b) {
     const { nx, nz } = this, s = this.at(...a), e = this.at(...b); if (s < 0 || e < 0 || s === e || this.along(a, b)[1] <= 1) return [a, b];
     const G = new Float32Array(nx * nz).fill(1e9), from = new Int32Array(nx * nz).fill(-1), heap = [], ex = e % nx, ez = (e / nx) | 0, h = (k) => { const x = Math.abs((k % nx) - ex), z = Math.abs(((k / nx) | 0) - ez); return Math.max(x, z) + 0.414 * Math.min(x, z); };
     const push = (k, f) => { let i = heap.push([f, k]) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } }, pop = () => { const t = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[i][0] <= heap[c][0]) break; [heap[c], heap[i]] = [heap[i], heap[c]]; i = c; } } return t; };

@@ -22,7 +22,7 @@ export class View {
     Object.assign(this.sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 5, far: 90 });
     this.hemi = new THREE.HemisphereLight('#eafcff', '#cdb89a', 1); this.scene.add(this.sun, this.sun.target, this.hemi, house.root);
     this.ctl = new OrbitControls(this.cam, r.domElement); Object.assign(this.ctl, { enableDamping: !this.calm, dampingFactor: 0.09, minPolarAngle: 0.04, maxPolarAngle: 1.52, minDistance: 8, maxDistance: 130, zoomSpeed: 0.8, rotateSpeed: 0.75 });
-    this.ctl.addEventListener('change', () => this.moved()); this.ctl.addEventListener('start', () => { this.had = this.user; this.take(); this.hooks.touched?.(true); }); this.ctl.addEventListener('end', () => this.hooks.touched?.(false));
+    this.ctl.addEventListener('change', () => this.moved()); this.ctl.addEventListener('start', () => { this.take(); this.hooks.touched?.(true); }); this.ctl.addEventListener('end', () => this.hooks.touched?.(false));
     this.mark = this.makeMark(); this.scene.add(this.mark); this.tweens = new Set(); this.labels = []; this.t0 = performance.now(); this.k = 0; this.setNight(0, 0);
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el); this.io = new IntersectionObserver(([e]) => { this.seen = e.isIntersecting; this.wake(); }); this.io.observe(el);
     document.addEventListener('visibilitychange', () => this.stir()); for (const n of ['pointerdown', 'pointermove', 'wheel', 'keydown']) window.addEventListener(n, () => this.stir(), { passive: true });
@@ -84,7 +84,7 @@ export class View {
   chase(dt, snap = false) { // 每一格推一點點，角度和遠近留給使用者；搭電梯時自動退遠一點
     if (!this.eyes || !this.goal) return; const q = snap ? 1 : 1 - Math.exp(-dt * 3.2), t = this.ctl.target, arm = this.cam.position.clone().sub(t), w0 = this.wide || 1; this.eyes.lerp(this.fly ? this.centre(...this.dest) : this.centre(arm), q); // 還在飛的時候，用飛到以後的距離來算
     if (this.fly) return; const w = this.wide = w0 + ((this.wideTo || 1) - w0) * (snap ? 1 : 1 - Math.exp(-dt * 2.4)); arm.multiplyScalar(w / w0);
-    const g = snap ? 1 : 1 - Math.exp(-dt * 4.5), [lo, hi] = this.rein, h = Math.atan2(arm.x, arm.z), own = Math.abs(h - lo - LEFT - this.leaned) > 0.02, to = this.leanTo || 0; this.easing += ((own && to ? this.leaned : to) - this.easing) * g; const a = (this.easing - this.leaned) * g; // leanTo：這件事要從旁邊一點看才看得到臉。自己轉過鏡頭就不再幫忙轉，但這件事過完，幫忙轉的一定轉回來
+    const g = snap ? 1 : 1 - Math.exp(-dt * 4.5), [lo, hi] = this.rein, h = Math.atan2(arm.x, arm.z); if (Math.abs(h - lo - LEFT - this.leaned) > 0.1) this.leanTo = this.leaned = this.easing = 0; this.easing += ((this.leanTo || 0) - this.easing) * g; const a = (this.easing - this.leaned) * g; // leanTo：這件事要從旁邊一點看才看得到臉。使用者自己轉過六度以上，就停在他放的地方，不再幫忙轉；點一下、縮放不算
     if (a) { this.leaned += a; arm.applyAxisAngle(UP, Math.min(Math.max(hi, h), Math.max(Math.min(lo, h), h + a)) - h); } t.copy(this.eyes);
      this.cam.position.copy(t).add(arm); this.cam.lookAt(t); this.cam.updateMatrixWorld(); this.moved();
   }
@@ -111,7 +111,10 @@ export class View {
   setLabels(list) { for (const l of this.labels) l.el.remove(); this.labels = list.map((l) => { const el = document.createElement('span'); el.className = 'tag' + (l.cls ? ' ' + l.cls : ''); el.textContent = l.text; this.el.append(el); return { el, p: new THREE.Vector3(...l.at), when: l.when }; }); this.dirty(); }
   place() { const v = new THREE.Vector3(); for (const l of this.labels) { v.copy(l.p).project(this.cam); const x = (v.x * 0.5 + 0.5) * this.w, y = (-v.y * 0.5 + 0.5) * this.h; l.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`; l.el.style.opacity = v.z < 1 && x > 8 && x < this.w - 8 && (!l.when || l.when()) ? 1 : 0; } if (this.bubble && this.head) this.float(v); }
   float(v) { // 對話泡泡：放在頭上，太靠邊就往裡面挪，尾巴還是指著頭
-    const b = this.bubble, now = b.textContent + (b.dataset.who || ''); if (now !== this.said) { this.said = now; this.bw = b.offsetWidth / 2; this.bh = b.offsetHeight; } v.copy(this.head).project(this.cam); const x = (v.x * 0.5 + 0.5) * this.w, y = (-v.y * 0.5 + 0.5) * this.h, m = this.bw + 8, i = this.inset, px = Math.min(this.w - m, Math.max((i ? i.l - 8 : 0) + m, x)), py = Math.min(this.h - 8, Math.max((i?.t || 0) + this.bh + 4, y));
+    const b = this.bubble, now = b.textContent + (b.dataset.who || ''); if (now !== this.said) { this.said = now; this.bw = b.offsetWidth / 2; this.bh = b.offsetHeight; this.aside = null; } v.copy(this.head).project(this.cam); const x = (v.x * 0.5 + 0.5) * this.w, y = (-v.y * 0.5 + 0.5) * this.h, m = this.bw + 8, i = this.inset, lo = (i ? i.l - 8 : 0) + m, hi = this.w - m, top = (i?.t || 0) + this.bh + 4; let px = Math.min(hi, Math.max(lo, x)), py = Math.min(this.h - 8, Math.max(top, y));
+    if (this.aside) { px = Math.min(hi, Math.max(lo, px + this.aside[0])); py = Math.max(top, py + this.aside[1]); } else if (this.faces) { // 每句話等大家站好了看一次：會蓋住別人的臉，就往旁邊挪，挪不開就抬高
+      const u = px, w = py; for (const p of this.faces) { p.head.getWorldPosition(v); v.y += 0.14; const r = (0.19 * this.h) / (2 * Math.tan((this.cam.fov * D2R) / 2) * v.distanceTo(this.cam.position)) + 6; v.project(this.cam); const a = (v.x * 0.5 + 0.5) * this.w, c = (-v.y * 0.5 + 0.5) * this.h; if (Math.abs(a - px) >= this.bw + r || c - r > py + 7 || c + r < py - this.bh) continue; const q = a + (a > x ? -1 : 1) * (this.bw + r); if (q >= lo && q <= hi && Math.abs(x - q) <= this.bw - 16) px = q; else py = Math.max(top, c - r - 8); } this.aside = [px - u, py - w];
+    }
     b.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-100%)`; b.style.setProperty('--tail', `${Math.min(this.bw - 16, Math.max(16 - this.bw, x - px)).toFixed(1)}px`); b.classList.toggle('far', Math.abs(x - px) > this.bw + 6 || y < py - 4);
   }
   // ---- 選取框 ----
@@ -137,13 +140,13 @@ export class View {
       if (fingers.size > 1) { // 第二根手指：已經在拖就先放下家具；還沒拖動就把第一指也交給鏡頭，兩指照樣能縮放
         down = null; const was = drop(); if (was && !was.on) { const f = was.e; this.ctl.enabled = true; echo = true; el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: f.pointerId, pointerType: f.pointerType, isPrimary: true, clientX: f.clientX, clientY: f.clientY, button: 0, buttons: 1 })); echo = false; } return;
       }
-      down = { x: e.clientX, y: e.clientY, t: performance.now() }; cast(e); const under = itemAt(), o = grab(e, under); if (!o) return;
+      down = { x: e.clientX, y: e.clientY, t: performance.now(), user: this.user }; cast(e); const under = itemAt(), o = grab(e, under); if (!o) return;
       this.ctl.enabled = false; const f = floorHit(); drag = { o, i: o.userData.item, tap: under?.userData.item.id, e, id: e.pointerId, dx: f ? o.position.x - f.x : 0, dz: f ? o.position.z - f.z : 0 }; el.setPointerCapture?.(e.pointerId); if (this.sel?.id !== drag.i.id) this.hooks.select?.(drag.i.id);
     }, true);
     el.addEventListener('pointermove', (e) => { if (!drag) { if (e.pointerType === 'mouse' && !e.buttons && this.edit) { cast(e); el.style.cursor = itemAt() ? 'grab' : ''; } return; } if (e.pointerId !== drag.id) return; if (!drag.on && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5) return; if (!drag.on) { drag.on = true; this.hooks.dragStart?.(); } el.style.cursor = 'grabbing'; cast(e); if (floorHit()) this.hooks.drag?.(drag.i.id, hit.x + drag.dx, hit.z + drag.dz); }, true);
     const up = (e) => {
       fingers.delete(e.pointerId); if (drag?.id === e.pointerId) { const was = drop(); if (!fingers.size) this.ctl.enabled = true; if (!was.on && was.tap && was.tap !== was.i.id && e.type === 'pointerup') this.hooks.select?.(was.tap); return; }
-      if (!fingers.size) this.ctl.enabled = true; if (!down || e.type !== 'pointerup' || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 || performance.now() - down.t > 600) return; this.user = this.had; if (this.fly) this.fly.free = this.had; const b = this.bubble, q = b && !/gone|far/.test(b.className) && b.getBoundingClientRect(); if (q && e.clientX > q.left - 6 && e.clientX < q.right + 6 && e.clientY > q.top - 6 && e.clientY < q.bottom + 12) return this.hooks.you?.(); cast(e); this.click(ray); // 點到對話泡泡，就是點到他
+      if (!fingers.size) this.ctl.enabled = true; if (!down || e.type !== 'pointerup' || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 || performance.now() - down.t > 600) return; this.user = down.user; if (this.fly) this.fly.free = down.user; const b = this.bubble, q = b && !/gone|far/.test(b.className) && b.getBoundingClientRect(); if (q && e.clientX > q.left - 6 && e.clientX < q.right + 6 && e.clientY > q.top - 6 && e.clientY < q.bottom + 12) return this.hooks.you?.(); cast(e); this.click(ray); // 點到對話泡泡，就是點到他
     };
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, up, true);
   }

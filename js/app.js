@@ -284,7 +284,7 @@ document.addEventListener('pointercancel', (e) => {
   const p = pull; if (!p || p.t !== e.target) return; pull = null; if (p.v0 != null) p.t.value = p.v0;
   if (p.t.dataset.set === 'ui.k') ui.k = p.k; else if (p.t.dataset.set === 'ui.hour') { ui.day.t = p.at; draw(); } else D = JSON.parse(p.before); refresh(); scene?.update(sceneState()); settle();
 }, true);
-function release() { const p = pull; if (!p) return; pull = null; if (p.t.id === 'hour' && ui.day.over && ui.day.t < ui.today.total - 0.05) { ui.day.over = null; draw(); } if (p.before !== J(D)) { commit(p.before, p.t.dataset.set); draw(); } settle(); }
+function release() { const p = pull; if (!p) return; pull = null; if (p.t.id === 'hour') run(); if (p.t.id === 'hour' && ui.day.over && ui.day.t < ui.today.total - 0.05) { ui.day.over = null; draw(); } if (p.before !== J(D)) { commit(p.before, p.t.dataset.set); draw(); } settle(); }
 for (const n of ['pointerup', 'keyup']) document.addEventListener(n, () => { if (pull) setTimeout(release); }, true); // 拉出去又拉回原位時，瀏覽器不會送 change
 document.addEventListener('change', (e) => {
   const t = e.target, path = t.dataset?.set; if (t.dataset?.pal) t.value = days.pals[t.dataset.pal]; if (!path || path.startsWith('ui.')) return; if (isRange(t)) { pull ??= { t, before: J(D) }; setPath(path, +t.value); return release(); }

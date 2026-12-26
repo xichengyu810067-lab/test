@@ -93,6 +93,7 @@ export class Pen {
 }
 
 // ---------- 程式畫的地坪材質 ----------
+export const stamp = (g, n) => new THREE.CanvasTexture(g.getImageData(0, 0, n, n)); // 畫好的圖案留一份像素：顯示卡當掉再回來的時候，畫布會被清空，地板就黑了
 function canvas(n) { const c = document.createElement('canvas'); c.width = c.height = n; return [c, c.getContext('2d')]; }
 function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9 >>> 0) / 4294967296); }
 function tint(hex, k) { const c = new THREE.Color(hex); c.multiplyScalar(k); return '#' + c.getHexString(); }
@@ -141,9 +142,9 @@ const cache = new Map();
 export function surface(kind, color, rough = 0.8) {
   const key = kind + color + rough;
   if (cache.has(key)) return cache.get(key);
-  const [c, g] = canvas(512);
+  const [, g] = canvas(512);
   PAINT[kind](g, 512, color, rng(kind.length * 977 + parseInt(String(color).replace('#', ''), 16)));
-  const t = new THREE.CanvasTexture(c);
+  const t = stamp(g, 512);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   const m = walled(new THREE.MeshStandardMaterial({ map: t, roughness: rough }));
   m.userData.metres = METRES[kind];

@@ -63,6 +63,7 @@ main[data-stage=live] .view h1{font-size:15px}main[data-stage=live] .view header
 .wait svg{height:46cqh;opacity:.75}
 .view.dark .wait{background:#06363e}
 .ready .wait{display:none}
+.view:not(.ready)>:is(canvas,.say){visibility:hidden}
 .flat .wait{z-index:0;padding:52px 20px 0}.flat header{z-index:1}.flat .wait svg{height:40cqh}
 .flat :is(.tools,.hint,.lift){display:none}
 /* 選到家具的操作列：單欄時釘在螢幕底部，才不會蓋住正在移的家具；左右並排時浮在圖上 */
@@ -246,7 +247,7 @@ main:has(.flat) .think{display:block}
 textarea{width:100%;border:2px solid var(--line);border-radius:14px;padding:12px;background:var(--paper);color:var(--ink);font:15px/1.6 var(--text);resize:vertical}
 
 @media (hover:hover) and (pointer:fine){.nudge{display:flex}.edit .mv{display:none}}
-@media (max-height:420px){.steps{position:static}}
+@media (max-height:420px){.steps{position:static}.side{scroll-padding-top:0}}
 @media (min-width:980px),(min-width:640px) and (max-height:520px),(min-width:520px) and (max-height:520px) and (orientation:landscape){
   main{grid-template:minmax(0,1fr)/minmax(0,1fr) clamp(min(340px,54vw),37vw,500px)}.view,.edit{grid-area:1/1}.side{grid-area:1/2}
   .view header{left:24px;top:20px}main[data-stage=live] .view header{left:20px;top:20px}.lift{left:20px;bottom:20px}.tools{right:20px;bottom:20px}.hint{right:24px;bottom:76px}

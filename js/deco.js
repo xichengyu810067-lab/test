@@ -1,10 +1,10 @@
 // 開趴用的東西：燈串、鏡球、甜甜圈泳圈、水花、烤肉的煙、鴛鴦鍋、披薩、滿地的杯子。全部照時間算，前後拉也對得上。
 import * as THREE from 'three';
-import { Pen } from './kit.js';
+import { Pen, stamp } from './kit.js';
 
 const TAU = Math.PI * 2, V = (...p) => new THREE.Vector3(...p), clamp = (v) => Math.min(1, Math.max(0, v)), rand = (n) => { const v = Math.sin(n * 91.7 + 7.3) * 43758.5453; return v - Math.floor(v); };
 const BULB = ['#ffd98a', '#ff8f6e', '#7ff0e2', '#ffb3df'], tex = {};
-function picture(k, draw) { if (tex[k]) return tex[k]; const c = document.createElement('canvas'); c.width = c.height = 64; draw(c.getContext('2d')); const t = (tex[k] = new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace; return t; }
+function picture(k, draw) { if (tex[k]) return tex[k]; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); draw(g); const t = (tex[k] = stamp(g, 64)); t.colorSpace = THREE.SRGBColorSpace; return t; }
 const soft = () => picture('soft', (g) => { const r = g.createRadialGradient(32, 32, 1, 32, 32, 31); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
 const drop = () => picture('drop', (g) => { g.fillStyle = '#fff'; g.beginPath(); g.arc(32, 32, 26, 0, TAU); g.fill(); });
 const note = () => picture('note', (g) => { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(23, 49, 11, 8.5, -0.35, 0, TAU); g.fill(); g.fillRect(30, 9, 5, 40); g.beginPath(); g.moveTo(34, 9); g.quadraticCurveTo(52, 17, 48, 35); g.quadraticCurveTo(47, 24, 34, 22); g.fill(); });
