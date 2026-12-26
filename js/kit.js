@@ -202,7 +202,7 @@ export function wall(pen, { axis, at, a, b, h, t = 0.14, open = [], color, frame
       slab(w.a, w.b, s, e, '#e4f3ef', { layer: 'shiny', t: t * 0.66 }); const n = Math.max(1, Math.round((w.b - w.a) / 0.2)), k = Math.max(1, Math.round((e - s) / 0.2));
       for (let i = 0; i <= n; i++) { const c = w.a + ((w.b - w.a) * i) / n; slab(Math.max(w.a, c - 0.008), Math.min(w.b, c + 0.008), s, e, '#a9c9c4', { t: t * 0.66 + 0.012 }); }
       for (let i = 0; i <= k; i++) { const c = s + ((e - s) * i) / k; slab(w.a, w.b, Math.max(s, c - 0.008), Math.min(e, c + 0.008), '#a9c9c4', { t: t * 0.66 + 0.012 }); }
-    } else if (w.kind === 'door') {
+    } else if (w.kind === 'door' && !w.swing) {
       slab(w.a, w.b, 0, e, w.color || '#8a5a3a', { t: 0.05 });
       const k = w.b - 0.1; slab(k - 0.02, k + 0.02, 0.95, 1.1, '#d8d8d4', { t: 0.14, layer: 'shiny' });
     }

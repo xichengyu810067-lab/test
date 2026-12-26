@@ -1,5 +1,5 @@
 // 擺放檢查：家具有沒有撞在一起、擋到門、卡到樓梯。純計算，不碰畫面。
-import { ITEMS } from './catalog.js';
+import { ITEMS, gapTo } from './catalog.js';
 import { footprint, partitions, fixedItems, poolBox, showerZ, TOP } from './plan.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -10,9 +10,9 @@ export function blocks(floor, fr, racks, pool, top) {
   const { f, w, d, nook, stair, lift } = fr, out = [], lifts = [[f - 0.75, stair + 0.3, f, lift - 0.3], '擋到電梯門', 1];
   if (floor === 'pool') {
     const q = poolBox(fr, pool), sz = showerZ(fr); if (q) out.push([[q.x0, q.z0, q.x1, q.z1], '在水裡'], [[f + 0.2, lift + 0.25, w - 0.2, lift + 1.25], '過濾設備']);
-    out.push([[f, nook, w, lift], '樓梯間和電梯'], [[w - 1.05, sz - 0.45, w - 0.15, sz + 0.45], '戶外淋浴'], [[f - 0.8, nook, f, nook + TOP.arrive], '擋到樓梯間的門', 1], lifts); return out;
+    out.push([[f, nook, w, lift], '樓梯間或電梯'], [[w - 1.05, sz - 0.45, w - 0.15, sz + 0.45], '戶外淋浴'], [[f - 0.8, nook, f, nook + TOP.arrive], '擋到樓梯間的門', 1], lifts); return out;
   }
-  out.push([[f, nook, w, lift], '樓梯和電梯'], [[f, lift, w, d], '衛浴和管道間'], lifts);
+  out.push([[f, nook, w, lift], '樓梯或電梯'], [[f, lift, w, d], '衛浴或管道間'], lifts);
   if (top) { const z = nook - TOP.front; out.push([[f, z, f + 1, nook], '往屋頂的樓梯'], [[f, z - 0.6, f + 1, z], '擋到樓梯口', 1], [[f + 1, nook - 0.6, w - 0.1, nook], '擋到樓梯口', 1]); } else out.push([[f + 0.1, nook - 0.6, w - 0.1, nook], '擋到樓梯口', 1]);
   for (const p of partitions(floor, fr)) {
     const t = (p.t || 0.14) / 2, box = (a, b, g) => (p.axis === 'x' ? [a, p.at - g, b, p.at + g] : [p.at - g, a, p.at + g, b]); let u = p.a;
@@ -29,8 +29,8 @@ export function issues(items, bl, fr) {
   const out = {}, solid = items.filter((i) => !ITEMS[i.t].flat);
   for (const i of solid) {
     const a = footprint(i); if (a[0] < -0.03 || a[1] < -0.03 || a[2] > fr.w + 0.03 || a[3] > fr.d + 0.03) { out[i.id] = '超出牆外'; continue; }
-    const hit = bl.find(([b]) => over(a, b, 0.03)); if (hit) { out[i.id] = hit[1].startsWith('擋') || hit[1].startsWith('在') ? hit[1] : `和${hit[1]}重疊`; continue; }
-    const o = solid.find((j) => j !== i && over(a, footprint(j), 0.03)); if (o) out[i.id] = `和${ITEMS[o.t].n}重疊`;
+    const hit = bl.find(([b]) => over(a, b, 0.03)); if (hit) { out[i.id] = hit[1].startsWith('擋') || hit[1].startsWith('在') ? hit[1] : `和${gapTo(hit[1])}重疊`; continue; }
+    const o = solid.find((j) => j !== i && over(a, footprint(j), 0.03)); if (o) out[i.id] = `和${gapTo(ITEMS[o.t].n)}重疊`;
   }
   return out;
 }

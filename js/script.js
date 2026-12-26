@@ -1,11 +1,10 @@
-// 三種日子的劇本：幾點做什麼、心裡在想什麼。家具不在就換一種做法，行程永遠排得出來。
+// 每種日子的劇本：幾點做什麼、心裡在想什麼。家具不在就換一種做法，行程永遠排得出來。
 import { FLOORS, poolBox } from './plan.js';
 import { Day } from './day.js';
+import { gapTo } from './catalog.js';
 import { A } from './cost.js';
-
-const ZH = ['一樓', '二樓', '三樓', '四樓', '五樓', '屋頂'], NUM = ['零', '一', '兩', '三', '四', '五'], WARM = 26;
-const pick = (d, ...list) => list[d.n % list.length], floor = (d, f) => ZH[d.lv(f)], ping = (d) => Math.round(d.C.floor);
-const VIEW = { z14: '球場燈亮了，今天有比賽。', z13: '火車過去了。你不用趕。', nt: '路很寬，車很少，你很閒。', sn: '以前這裡停飛機，現在停你。', z7: '看得到百貨。先不要看。', bz: '大坑在那邊。明天再爬。', old: '聞到宵夜了。還不到六點。', tp: '山很近。早起很遠。', sl: '夕陽免費，風也免費。' }; // 傍晚在屋頂看到什麼
+import { ZH, NUM, WARM, VIEW, pick, floor, ping, door, out, tables } from './bits.js';
+import { before, party, after } from './party.js';
 
 // ---------- 一件一件的事 ----------
 const bag = (d) => d.spot({ f: 'bed', s: [[2.25, 2.9], [2.25, 3.4]], p: [1.4, 2.9], h: 0.03, r: 0, bag: 1 }); // 沒有床：在主臥那層打地鋪
@@ -15,19 +14,18 @@ function wake(d, h, lines) { const at = bedOf(d); d.power = START[at.t] || 62; d
 function wash(d, h) { const at = d.near('vanity', 'basin'); if (!at) return null; const n = Math.abs(d.lv(at.f) - d.lv(d.me.f)); return { id: 'wash', h, m: 10, name: '刷牙洗臉', at, pose: 'brush', prop: 'brush', bring: 'brush', wear: 'sleep', secs: 3, say: n ? '刷個牙，要先坐電梯。' : pick(d, '鏡子裡那位，看起來沒睡飽。', '牙膏永遠擠得出來。', '頭髮今天有自己的想法。') }; }
 function breakfast(d, h) {
   const at = d.first('kitchen', 'coffeebar', 'bbq'), base = { id: 'breakfast', h, m: 25, name: '早餐', wear: 'sleep', secs: 3.6, gain: 8 }; if (!at) return { ...base, at: door(d), via: [out(d)], pose: 'stand', prop: 'cup', say: '巷口蛋餅，永遠的備案。' };
-  if (at.t === 'coffeebar') return { ...base, at, pose: 'use', prop: 'cup', say: pick(d, '早餐是咖啡。配咖啡。', '這個拉花，算是雲。') }; return { ...base, at, pose: 'toss', prop: 'pan', say: at.t === 'bbq' ? (d.storm ? '在颱風裡煎蛋，蛋自己翻面。' : '用烤肉爐煎蛋，有一種假日感。') : pick(d, '蛋翻得很漂亮。沒有人看到。', '焦的那面朝下就好。', '邊吃早餐，邊想午餐。') };
+  if (at.t === 'coffeebar') return { ...base, at, pose: 'use', prop: 'cup', say: pick(d, '早餐是咖啡。配咖啡。', '這個拉花，算是雲。') }; return { ...base, at, pose: 'toss', prop: 'pan', say: at.t === 'bbq' ? (d.storm ? '在颱風裡煎蛋，蛋自己翻面。' : '用烤肉爐煎蛋，有一種假日感。') : pick(d, '蛋翻得很漂亮。可惜沒錄影。', '焦的那面朝下就好。', '邊吃早餐，邊想午餐。') };
 }
 function rounds(d, h) { // 機房點名：一台一台點過去
   const at = d.spot('rack'); if (!at) return null; const n = d.all('rack').length, wet = poolBox(d.fr, d.D.pool) ? '泳池' : '浴缸', call = n === 1 ? ['1 號櫃，到。', '全員到齊。'] : Array.from({ length: n }, (_, i) => `${i + 1} 號櫃，${i < n - 1 ? '到' : '裝睡'}。`);
   const cat = d.cat === 1 ? ['1 號櫃上面那隻是誰？', '你沒有養貓。', '現在有了。'] : null; return { id: 'rounds', h, m: 25, name: '機房點名', at, pose: 'look', bring: 'pad', secs: cat ? 6.6 : 3 + n * 1.1, say: cat || [...pick(d, call, ['燈都是綠的，先不要動。', '乖乖還沒過期，安心。'], ['拍一下就好。', '這是專業。']), `熱的往上送，${wet}收。`], fx: 'pulse' };
 }
 function work(d, h, m, last) { const at = d.first('desk', 'meet', 'dining', 'outdining', 'island') || d.first('rack'); if (!at) return null; const n = d.rode.at(-1)[1] + Math.abs(d.lv(at.f) - d.lv(d.me.f)); d.job = at; return { id: 'work', h, m, name: '上班', at, pose: at.p ? 'type' : 'phone', prop: at.p ? null : 'phone', bring: 'cup', secs: 6.6, say: at.p ? [n ? `通勤：電梯 ${n} 層。沒塞車。` : '通勤時間：零。還是差點遲到。', pick(d, at.t === 'desk' ? '三個螢幕，在看第四個。' : '沒有書桌，到處都是辦公室。', '跟自己開會，無異議通過。', '昨天明明還會動。'), ...(last || (d.spot('kitchen') ? ['便當先吃，信晚點回。'] : ['存檔，再存一次。']))] : ['開視訊。對方問你是不是在工地。'] }; }
-const door = (d) => d.spot({ f: 'garage', s: [[d.fr.f + 0.9, 0.7]], r: 180 }), out = (d) => [d.fr.f + 0.9, -1.3], tables = ['dining', 'island', 'meet', 'outdining', 'outsofa', 'sofa'];
 function* takeout(d, h, wear, lazy) { // 外送：下樓拿，再找最近的桌子
   yield { id: 'takeout', h, m: 6, name: '外送到了', at: door(d), via: [out(d)], pose: 'wave', wear, secs: 2.2, say: lazy ? pick(d, '今天唯一的運動：下樓拿外送。', '穿睡衣下樓，反正整棟只有我。') : '外送到了，在一樓。' };
   const at = d.near(...tables) || d.spot({ f: d.open('ai') ? 'ai' : 'garage', s: [[2.2, 3]], h: 0.02 }); yield { id: 'lunch', h: h + 0.2, m: 25, name: '午餐', at, pose: at.p ? 'eat' : 'use', prop: 'fork', bring: 'box', wear, secs: 3.4, gain: 6, say: `一樓拿，${floor(d, at.f)}吃。` };
 }
-const TOY = { arcade: ['打電動', 'arcade', null, '你是最高分。也只有你在玩。'], piano: ['彈琴', 'piano', null, '會彈的還是那一首。'], printer: ['印東西', 'use', null, '印了一棟更小的房子。'], bike: ['擦腳踏車', 'use', null, '騎三分鐘，擦車一小時。'], shelf: ['整理書櫃', 'tap', null, '書照顏色排好了。沒有要看。'], planter: ['澆花', 'use', 'cup', '澆水。它沒說謝謝。'] };
+const TOY = { arcade: ['打電動', 'arcade', null, '你是最高分。上一個最高分也是你。'], piano: ['彈琴', 'piano', null, '會彈的還是那一首。'], printer: ['印東西', 'use', null, '印了一棟更小的房子。'], bike: ['擦腳踏車', 'use', null, '騎三分鐘，擦車一小時。'], shelf: ['整理書櫃', 'tap', null, '書照顏色排好了。沒有要看。'], planter: ['澆花', 'use', 'cup', '澆水。它沒說謝謝。'] };
 function hobby(d, h, lazy) { const list = Object.keys(TOY).filter((t) => d.all(t).length); if (!list.length) return { id: 'hobby', h, m: 40, name: '看牆', at: d.spot({ f: 'live', s: [[d.fr.f - 0.9, 2.4]], r: 90 }), pose: 'stand', secs: 4, say: '看牆。牆很白。' }; const t = lazy ? d.near(...list).t : list[d.n % list.length], [name, pose, prop, say] = TOY[t]; d.toy = t; return { id: 'hobby', h, m: 75, name, at: lazy ? d.near(t) : d.spot(t), pose, prop, secs: 4.6, say }; }
 function gym(d, h) {
   const at = d.first(...pick(d, ['treadmill', 'powerrack', 'dumbbell', 'mat'], ['powerrack', 'dumbbell', 'mat', 'treadmill'], ['mat', 'dumbbell', 'treadmill', 'powerrack'])); if (!at) return null; const f = floor(d, at.f);
@@ -64,11 +62,12 @@ function drift(d, h) { // 晚上漂在水面上
 }
 function nap(d, h) { const at = d.near('lounger', 'recliner', 'outsofa', 'sofa', 'sofabed'); return at && { id: 'nap', h, m: 80, name: '午睡', at, pose: at.t === 'lounger' ? 'sun' : 'lounge', wear: 'sleep', secs: 5, gain: 15, say: pick(d, ['本來只想躺五分鐘。', '二十分鐘，頂多兩小時。'], ['夢到自己在上班。', '嚇醒，再睡。']) }; }
 
-// ---------- 三種日子 ----------
+// ---------- 四種日子 ----------
 export const DAYS = {
   normal: { name: '平常日', note: '白天上班，晚上追垃圾車。', *run(d) { yield wake(d, 6.5, pick(d, '醒了，但只有眼睛。', '再五分鐘，這次是真的。', '被窩不放人。')); yield wash(d, 6.85); yield breakfast(d, 7.15); yield rounds(d, 8); if (d.spot('kitchen')) yield work(d, 9, 330); else { yield work(d, 9, 180); yield* takeout(d, 12.2, 'day'); const w = work(d, 13, 95); if (w) yield { ...w, name: '繼續上班', secs: 3.6, say: '下午的第一件事：發呆。' }; } yield hobby(d, 14.8); yield gym(d, 16.2); yield swim(d, 17.2); if (poolBox(d.fr, d.D.pool)) yield rinse(d, 18.15); yield dinner(d, 18.7); yield truck(d, 19.75); yield movie(d, 20.4, 75); yield bath(d, 21.9); yield night(d, 22.7); yield sleep(d, 23.2); } },
   lazy: { name: '耍廢日', note: '能少走一步是一步。', *run(d) { yield wake(d, 10.3, pick(d, ['鬧鐘沒放假。', '你有。', '再躺一下。'], ['十點多了。', '算早起。'])); yield* takeout(d, 12.1, 'sleep', true); yield nap(d, 13.2); yield hobby(d, 15.2, true); yield dinner(d, 18.4, 'lazy'); yield movie(d, 19.5, 110); yield drift(d, 21.7); yield sleep(d, 22.9); } },
   storm: { name: '颱風天', note: '風很大，電可能會停。', storm: true, *run(d) { yield wake(d, 7.5, '放颱風假。你本來就在家上班。'); yield breakfast(d, 8); yield brolly(d, 8.7); yield rounds(d, 9.3); yield work(d, 10, 240, ['外面的雨比風扇大聲。']); yield outage(d, 14.3); yield dinner(d, 18, 'storm'); yield movie(d, 19.3, 100); yield bath(d, 21.3); yield night(d, 22.2); yield sleep(d, 22.8); } },
+  party: { name: '開趴日', note: '三個朋友要來，電梯剛好坐滿。', *run(d) { yield wake(d, 11, pick(d, ['今天朋友要來。', '昨天說要打掃。'], ['十一點了。', '家裡還是昨天的樣子。'], ['說好兩點到。', '意思是三點。'])); yield* before(d); yield* party(d); yield* after(d); yield { ...night(d, 23.25), say: '吵了一整天，最安靜的是你們。' }; yield { ...sleep(d, 23.5), say: ['耳朵還在唱副歌。', '充電中。'] }; } },
 };
 
 // ---------- 即時的數字 ----------
@@ -81,9 +80,10 @@ export function vitals(d, s) {
 // ---------- 今天的稱號：從上面往下，挑第一個還沒拿過的 ----------
 const sleepsOn = (d) => d.events[0].f, count = (d, ...t) => t.reduce((n, x) => n + d.all(x).length, 0);
 const TITLES = [
+  ['派對主揪', (d, k) => k === 'party'], ['把最高分讓出去的人', (d, k) => k === 'party' && d.beaten], ['一片都沒吃到的烤肉師傅', (d, k) => k === 'party' && d.grill], ['民宿老闆', (d, k) => k === 'party' && d.stay >= 0], ['火鍋店店長', (d, k) => k === 'party' && d.soup], ['甜甜圈救生員', (d, k) => k === 'party' && d.dip === 'pool'], ['沒有人敢下水的泳池主人', (d, k) => k === 'party' && d.dip === 'cold'], ['四人份的泡湯老闆', (d, k) => k === 'party' && d.dip === 'tub'], ['隔音測試員', (d, k) => k === 'party'],
   ['颱風夜守門員', (d, k) => k === 'storm' && d.ups >= d.out], ['還好有存檔的人', (d, k) => k === 'storm' && d.ups < d.out], ['耍廢示範戶', (d, k) => k === 'lazy'], ['星空套房唯一住客', (d) => sleepsOn(d) === 'pool'], ['機櫃的室友', (d) => sleepsOn(d) === 'ai'], ['跟車一起充電的人', (d) => sleepsOn(d) === 'garage'], ['在自己家露營的人', (d) => d.bed.bag],
-  ['電玩店老闆', (d) => count(d, 'arcade') > 1], ['室內森林園長', (d) => count(d, 'plant', 'planter') >= 14], ['28 度水溫控', (d) => d.C.pool.area > 0 && Math.abs(d.C.water - 28) < 0.5], ['私人湯屋老闆', (d) => d.C.pool.area > 0 && d.C.water >= 32], ['冬泳隊隊長', (d) => d.C.pool.area > 0 && d.C.water < 20],
-  ['動線大師', (d, k, v) => k === 'normal' && v.floors <= 20], ['電梯公司 VIP', (d, k, v) => k === 'normal' && v.floors >= 28], ['原地前進冠軍', (d) => d.D.pool.kind === 'jet'], ['泡湯派掌門', (d) => d.D.pool.kind === 'none' && count(d, 'hottub') > 0], ['垃圾車金牌跑者', (d, k) => k === 'normal' && d.left >= 0], ['只看過垃圾車背影的人', (d, k) => k === 'normal' && d.left < 0],
+  ['電玩店老闆', (d) => count(d, 'arcade') > 1], ['室內森林園長', (d) => count(d, 'plant', 'planter') >= 14], ['28 度水溫控', (d) => d.C.pool.area > 0 && Math.abs(d.C.water - 28) < 0.5], ['私人湯屋老闆', (d) => d.C.pool.area > 0 && d.C.water >= 32], ['冬泳隊隊長', (d, k) => d.C.pool.area > 0 && d.C.water < 20 && k === 'normal'],
+  ['動線大師', (d, k, v) => k === 'normal' && v.floors <= 20], ['電梯公司 VIP', (d, k, v) => k === 'normal' && v.floors >= 28], ['原地前進冠軍', (d, k) => k === 'normal' && d.D.pool.kind === 'jet'], ['泡湯派掌門', (d) => d.D.pool.kind === 'none' && count(d, 'hottub') > 0], ['垃圾車金牌跑者', (d, k) => k === 'normal' && d.left >= 0], ['只看過垃圾車背影的人', (d, k) => k === 'normal' && d.left < 0],
   ['電玩高分保持人', (d) => d.toy === 'arcade'], ['只會彈一首的人', (d) => d.toy === 'piano'], ['列印機監工', (d) => d.toy === 'printer'], ['擦車比騎車久的人', (d) => d.toy === 'bike'], ['書照顏色排的人', (d) => d.toy === 'shelf'], ['跟植物聊天的人', (d) => d.toy === 'planter'], ['準時關燈的人', () => true],
 ];
 export const TITLE_COUNT = TITLES.length, isTitle = (t) => TITLES.some(([x]) => x === t);
@@ -96,8 +96,9 @@ function swapped(d) { // 真的把兩層樓對調，各過一天看看，挑電�
 export function almost(d, kind) {
   const { D, C } = d, list = [], wet = C.pool.area > 0, v = d.tally(d.total), low = Math.floor((30 - { s: 17, m: 18, l: 19 }[D.size]) / 3.4);
   if (kind === 'storm' && d.ups < d.out) return ['機櫃少一點，停電可以撐更久。', '去換機櫃', 'plan', 'racks-1']; if (kind === 'normal' && d.left < 0) list.push(d.ate === 'pool' ? ['屋頂的晚餐很香，就是離垃圾車最遠。客餐廚裝好會近一點。', '去裝客餐廚', 'fit', 'now-live'] : [`晚餐在${ZH[low]}以下吃，就追得到垃圾車。`, '去換樓層', 'plan']);
-  if (d.bed.bag) list.push(['睡袋很有氣氛。床比較有彈性。', '去擺一張床', 'furnish', 'bed']); if (wet && C.water < WARM && D.racks < 4) list.push(['機櫃多一點，池水會更暖。', '去換機櫃', 'plan', 'racks-1']); if (kind !== 'storm' && !d.toy) list.push(['看了一下午的牆。', '去擺點好玩的', 'furnish', 'play']);
+  if (d.bed.bag) list.push(['睡袋很有氣氛。床比較有彈性。', '去擺一張床', 'furnish', 'bed']); if (kind !== 'storm' && wet && C.water < WARM && D.racks < 4) list.push(['機櫃多一點，池水會更暖。', '去換機櫃', 'plan', 'racks-1']); if (kind !== 'storm' && kind !== 'party' && !d.toy) list.push(['看了一下午的牆。', '去擺點好玩的', 'furnish', 'play']);
+  if (kind === 'party') { if (!d.all('arcade').length && !d.all('piano').length) list.push(['擺一台電玩機台，朋友就會來破你的紀錄。', '去擺機台', 'furnish', 'play']); if (!d.all('sofabed').length) list.push(['有一張沙發床，就會有人剛好錯過末班車。', '去擺沙發床', 'furnish', 'play']); if (!d.all('bbq').length) list.push(['屋頂擺一個戶外廚房，就能烤肉。', '去擺戶外廚房', 'furnish', 'pool']); }
   const own = list.length, k = d.n % (own + 1); if (own && k < own) return list[k]; // 換樓層會不會更省力，要把好幾天重算一遍，輪到這一句才算
-  const s = kind === 'normal' && (d.swap ??= swapped(d)); if (s && v.floors - s.v > 2) return [`今天電梯坐了 ${v.floors} 層。${FLOORS[s.a].name}和${FLOORS[s.b].name}對調，只要坐 ${s.v} 層。`, '去換樓層', 'plan']; return list[d.n % (own || 1)] || null;
+  const s = kind === 'normal' && (d.swap ??= swapped(d)); if (s && v.floors - s.v > 2) return [`今天電梯坐了 ${v.floors} 層。${FLOORS[s.a].name}和${gapTo(FLOORS[s.b].name)}對調，只要坐 ${s.v} 層。`, '去換樓層', 'plan']; return (kind === 'normal' && list[d.n % (own || 1)]) || null;
 }
 export const POKE = ['幹嘛？', '我在忙。', '你也住這裡嗎？', '會癢。', '再戳要收門票。', '欸，被發現了。'];

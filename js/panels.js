@@ -8,6 +8,7 @@ import { SIZE, AREA, POOL, RACK, GRADE, BUILD, BUILD_MONTHS } from './words.js';
 const rack = (D, k) => (D.pool.kind === 'none' ? RACK[k].replace('幫泳池加熱', '燒洗澡水') : RACK[k]);
 import { Day, hhmm } from './day.js';
 import { DAYS, TITLE_COUNT, almost, vitals } from './script.js';
+import { PALS } from './party.js';
 import { skyAt } from './sky.js';
 
 export const STAGES = [['dream', '全貌'], ['land', '買地'], ['plan', '格局'], ['build', '蓋房'], ['fit', '裝潢'], ['furnish', '家具'], ['live', '入住']].map(([id, name]) => ({ id, name }));
@@ -27,8 +28,8 @@ const OUT = {
   total: (D, C) => wan(C.total), tea: (D, C) => `${wan(C.tea / 10000)}杯`, land: (D, C) => wan(C.land), price: (D, C) => `每坪 ${n0(C.price)} 萬`, lot: (D, C) => `${n1(C.lot.use)} 坪`,
   len: (D, C) => `${n1(C.pool.len)} 公尺`, wide: (D, C) => `${n1(C.pool.w)} 公尺`, depth: (D) => `${D.pool.depth.toFixed(2)} 公尺`, hold: (D, C) => `${n0(C.pool.hold)} 噸`, cars: (D, C) => `${n0(C.pool.hold / 2)} 台`, water: (D, C) => `${n1(C.water)} 度`,
   heat: (D, C) => heatLine(C), step: (D, C, ui) => stepAt(ui.k, D.pool.kind).name, stepnote: (D, C, ui) => stepAt(ui.k, D.pool.kind).note, progress: (D, C, ui) => `${OUT.month(D, C, ui)}，${OUT.step(D, C, ui)}`, month: (D, C, ui) => `第 ${Math.max(1, Math.ceil(ui.k * BUILD_MONTHS))} 個月`,
-  fit: (D, C) => wan(C.fit), stuff: (D, C) => wan(C.stuff), clock: (D, C, ui) => (ui.now ? hhmm(ui.now.hour) : ''), doing: (D, C, ui) => { const s = ui.now; return !s ? '' : s.riding ? `電梯往${s.riding[1] === 5 ? '屋頂' : ` ${LEVEL[s.riding[1]]}`}` : s.ev.name; }, when: (D, C, ui) => `${OUT.clock(D, C, ui)}，${OUT.doing(D, C, ui)}`, think: (D, C, ui) => ui.now?.say || '\u00a0',
-  warm: (D, C, ui) => `${ui.vital ? ui.vital.water.toFixed(1) : ''} 度`, load: (D, C, ui) => `${ui.vital?.load ?? ''}%`, juice: (D, C, ui) => `${ui.vital?.power ?? ''}%`, rode: (D, C, ui) => `${ui.vital?.floors ?? 0} 層`, go: (D, C, ui) => (ui.day.playing ? '先停一下' : ui.day.over ? '再過一天' : ui.day.t > 0.5 ? '繼續過' : '開始這一天'), pace: (D, C, ui) => `${ui.day.speed} 倍速`,
+  fit: (D, C) => wan(C.fit), stuff: (D, C) => wan(C.stuff), clock: (D, C, ui) => (ui.now ? hhmm(ui.now.hour) : ''), doing: (D, C, ui) => { const s = ui.now; return !s ? '' : s.riding ? `電梯往${s.riding[1] === 5 ? '屋頂' : ` ${LEVEL[s.riding[1]]}`}` : s.ev.name; }, when: (D, C, ui) => `${OUT.clock(D, C, ui)}，${OUT.doing(D, C, ui)}`, think: (D, C, ui) => (ui.now?.say ? `${ui.now.by < 0 ? '' : `${ui.day.pals[ui.now.by]}：`}${ui.now.say}` : '\u00a0'),
+  warm: (D, C, ui) => `${ui.vital ? ui.vital.water.toFixed(1) : ''} 度`, load: (D, C, ui) => `${ui.vital?.load ?? ''}%`, juice: (D, C, ui) => `${ui.vital?.power ?? ''}%`, rode: (D, C, ui) => `${ui.vital?.floors ?? 0} 層`, go: (D, C, ui) => (ui.day.playing ? '先停一下' : ui.day.over || ui.day.t >= (ui.today?.total ?? 1e9) - 0.05 ? '再過一天' : ui.day.t > 0.5 ? '繼續過' : '開始這一天'), pace: (D, C, ui) => `${ui.day.speed} 倍速`,
   group: (D, C, ui) => ({ garage: '車庫', ai: '工作', play: '影音', bed: '臥室', live: '客廳', pool: '屋頂' })[keyOf(D, ui.focus ?? 4)],
 };
 export function val(key, D, C, ui) { const [k, id] = key.split(':'); return k === 'row' ? wan(C.rows.find((r) => r.id === id).v) : OUT[k] ? OUT[k](D, C, ui) : ''; }
@@ -54,10 +55,10 @@ const hollow = (D) => (D.later.length ? `<section class="empty"><p>${empties(D).
 function rides(D, C) { const T = new Day(D, C, 0, DAYS.normal.run, { kind: 'normal' }); return T.tally(T.total).floors; } // 真的過一個平常日，看電梯坐幾層
 export function advice(D, C) {
   const at = (f) => D.order.indexOf(f), ai = at('ai'), above = D.order[ai + 1], list = [], name = (i) => `${ZH[i + 1]}樓`, wet = D.pool.kind !== 'none';
-  list.push(ai === 3 ? [0, wet ? '機房就在泳池正下方。哪天漏水，AI 會先學會游泳。' : '機房就在屋頂正下方，全棟夏天最熱的就是它。'] : above === 'bed' ? [0, '機房樓上是主臥的湯屋。泡澡水和伺服器只隔一層樓板，很刺激。'] : above === 'live' ? [0, '機房樓上是廚房，端湯的時候手要穩。'] : [1, '機房樓上是劇院，沒有水管經過，伺服器很安心。']);
+  list.push(ai === 3 ? [0, wet ? '機房這層就在泳池下面。哪天漏水，AI 會先學會游泳。' : '機房就在屋頂正下方，全棟夏天最熱的就是它。'] : above === 'bed' ? [0, '機房樓上是主臥的湯屋。泡澡水和伺服器只隔一層樓板，很刺激。'] : above === 'live' ? [0, '機房樓上是廚房，端湯的時候手要穩。'] : [1, '機房樓上是劇院，沒有水管經過，伺服器很安心。']);
   if (ai === 0) list.push([1, '機房在二樓，新機器搬一層就到。']); else if (ai < 3) list.push([1, `機房在${name(ai)}，新機器搭電梯上去就好。`]);
-  list.push(Math.abs(at('bed') - ai) === 1 ? [0, '主臥緊鄰機房，每晚聽風扇聲入睡，就當白噪音。'] : [1, '主臥和機房隔開了，晚上很安靜。']);
-  if (at('play') === 3 && wet) list.push([1, '劇院在泳池正下方，看海洋紀錄片特別有臨場感。']);
+  list.push(Math.abs(at('bed') - ai) === 1 ? D.racks === 1 ? [1, '主臥緊鄰機房，還好桌上型很安靜，不會吵。'] : [0, '主臥緊鄰機房，每晚聽風扇聲入睡，就當白噪音。'] : [1, '主臥和機房隔開了，晚上很安靜。']);
+  if (at('play') === 3 && wet) list.push([1, '影音客房就在泳池下面，看海洋紀錄片特別有臨場感。']);
   if (at('bed') === 3) list.push([1, `主臥在最上面一層，起床搭一層樓就能${wet ? '跳水' : '曬太陽'}。`]);
   list.push(at('live') === 3 ? [1, `客餐廚在最上面一層，${wet ? '游完泳' : '曬完太陽'}下樓就有冰箱。`] : [0, `客餐廚在${name(at('live'))}，從屋頂下來要搭 ${4 - at('live')} 層樓才找得到吃的。`]);
   list.push([1, `照這樣排，平常過一天電梯大約坐 ${rides(D, C)} 層。`]); return list;
@@ -71,9 +72,9 @@ export const PANELS = {
     <div class="sum">${stat('模擬花費，不用真的付', 'total', D, C, ui)}${stat('換成珍奶，一杯 60 元', 'tea', D, C, ui)}<p><b>${n1(RISE)} 公尺</b><span>電梯從車庫到屋頂</span></p></div>
     ${sec('錢花在哪', `<ul class="bars">${C.rows.map((r) => `<li${r.v === Math.max(...C.rows.map((x) => x.v)) ? ' class="hot"' : ''}><span>${r.name}</span><i data-w="row:${r.id}"></i><output data-out="row:${r.id}" aria-live="off"></output></li>`).join('')}</ul>`)}${next('dream', ui)}`,
   land: (D, C, ui) => { const here = areaOf(D);
-    return `${top('想住在台中哪裡', '選一區，地就插好旗了。紅線是你的地，白線是之後的房子。')}
+    return `${top('想住在台中哪裡', '選一區，地就圈好了。紅線是你的地，白線是之後的房子。')}
     ${sec('房子多大', `${seg('size', 'size', Object.entries(SIZES).map(([k, s]) => [k, s.label]), D.size)}<p class="soft">寬 ${SIZES[D.size].w} 公尺、深 ${SIZES[D.size].d} 公尺，五層共 ${n0(C.floors)} 坪。${SIZE[D.size]}</p>`)}
-    ${sec('哪一區', `<div class="opts">${A.areas.map((a) => opt('area', 'area', a.id, D.area === a.id, a.name, `約 ${wan(landCost(D, a).v)}`, AREA[a.id])).join('')}</div>`)}
+    ${sec('哪一區', `<div class="opts">${A.areas.map((a) => opt('area', 'area', a.id, D.area === a.id, a.name, `約 ${D.area === a.id ? out('land', D, C, ui) : wan(landCost(D, a).v)}`, AREA[a.id])).join('')}</div>`)}
     <section>${range('landPrice', '一坪喊多少', 'landPrice', C.price, LIMITS.landPrice, 'price', D, C, ui, `${here.name}大概是 ${n0(here.lo)} 到 ${n0(here.hi)} 萬，開價隨你。`)}<div class="sum">${stat('地有多大', 'lot', D, C, ui)}${stat('這塊地的模擬花費', 'land', D, C, ui)}</div></section>${next('land', ui)}`; },
   plan: (D, C, ui) => { const rows = [[5, 'pool'], ...[3, 2, 1, 0].map((i) => [i + 1, D.order[i]]), [0, 'garage']], lane = D.pool.kind === 'lane';
     return `${top('二樓到五樓隨你排', '按箭頭換樓層，底下會說住起來怎麼樣。')}
@@ -81,16 +82,16 @@ export const PANELS = {
     ${sec('屋頂要哪一種', `<div class="opts">${Object.entries(POOLS).map(([k, p]) => opt('pool', 'pool.kind', k, D.pool.kind === k, p.name, `約 ${wan(poolFor(C.fr, { ...D.pool, kind: k }).cost)}`, POOL[k])).join('')}</div>${lane ? `${range('poolLen', '長度', 'pool.len', C.pool.len, [LIMITS.len[0], C.fr.pool.maxL, LIMITS.len[2]], 'len', D, C, ui)}${range('poolWide', '寬度', 'pool.w', C.pool.w, [LIMITS.w[0], C.fr.pool.maxW, LIMITS.w[2]], 'wide', D, C, ui)}${range('poolDepth', '水深', 'pool.depth', D.pool.depth, LIMITS.depth, 'depth', D, C, ui)}` : ''}${C.pool.area ? `<div class="sum">${stat('裝滿水的總重', 'hold', D, C, ui)}${stat('大約等於幾台休旅車', 'cars', D, C, ui)}</div>` : ''}`)}
     ${sec('機房多大', `<div class="opts">${Object.entries(A.ai).map(([k, a]) => opt('racks', 'racks', k, D.racks === +k, a.name, `約 ${wan(a.gear + a.room)}`, rack(D, k), '', true)).join('')}</div><p data-out="heat">${val('heat', D, C, ui)}</p>${C.pool.area ? '<p class="soft">圖上的珊瑚色管子，就是把熱送上屋頂的水管。</p>' : ''}`)}${next('plan', ui)}`; },
   build: (D, C, ui) => `${top(C.pool.area ? '從空地蓋到泳池放水' : '從空地蓋到屋頂庭院', '真的蓋要一年半，這裡只要十一秒。')}
-    <section><div class="range"><label for="k" data-out="step"></label><output data-out="month" aria-live="off"></output><input type="range" id="k" data-set="ui.k" data-k="progress" min="0" max="100" step="1" value="${Math.round(ui.k * 100)}"><small data-out="stepnote"></small></div><div class="row"><button class="btn go" id="play" data-do="play">${ui.playing ? '停在這裡' : ui.k >= 0.99 ? '再蓋一次' : '開始蓋'}</button></div></section>${next('build', ui)}`,
+    <section><div class="range"><label for="k" data-out="step"></label><output data-out="month" aria-live="off"></output><input type="range" id="k" data-set="ui.k" data-k="progress" min="0" max="100" step="1" value="${Math.round(ui.k * 100)}"><small data-out="stepnote"></small></div><div class="row"><button class="btn go" id="play" data-do="play">${ui.playing ? '停在這裡' : ui.k >= 0.99 ? '再蓋一次' : ui.k > 0.01 ? '繼續蓋' : '開始蓋'}</button></div></section>${next('build', ui)}`,
   fit: (D, C, ui) => `${top('換個風格，整棟一起變', '點一下，地板、牆面、家具和外牆都會跟著換。')}
     <div class="opts">${Object.values(STYLES).map((s) => opt('style', 'style', s.id, D.style === s.id, s.name, '', s.hint, `<span class="sw">${[s.wall, s.wood, s.stone, s.fabric2, s.dark, s.accent].map((c) => `<i style="background:${c}"></i>`).join('')}</span>`)).join('')}</div>
     ${sec('做到什麼程度', `${seg('grade', 'grade', Object.entries(A.grades).map(([k, g]) => [k, g.name]), D.grade)}<p class="soft">${GRADE[D.grade]}</p>`)}
-    ${sec('哪幾層要裝潢', `<ul class="list">${[4, 3, 2, 1, 0].map((i) => { const f = keyOf(D, i), r = C.rooms.find((x) => x.k === f); return `<li><span class="nm"><b>${LEVEL[i]} ${FLOORS[f].name}</b><small>${!r.off ? `裝潢約 ${wan(r.fit)}` : `${f === 'ai' ? '工作室空著，機房照常' : '空著'}，裝好約 ${wan(r.rest)}`}</small></span>${f === 'garage' ? '' : `<div class="seg two" role="group" aria-label="${FLOORS[f].name}要不要裝潢">${[[0, '裝好'], [1, '空著']].map(([v, t]) => `<button id="${v ? 'later' : 'now'}-${f}" data-do="later" data-v="${f}:${v}" aria-pressed="${r.off === !!v}">${t}</button>`).join('')}</div>`}</li>`; }).join('')}</ul>${D.later.length > 1 ? '<div class="row"><button class="btn" id="fill" data-do="fill">全部裝好</button></div>' : ''}<div class="sum">${stat('裝潢的模擬花費', 'fit', D, C, ui)}</div>`, '空著的樓層也能住，只是會有回音。')}${next('fit', ui)}`,
+    ${sec('哪幾層要裝潢', `<ul class="list">${[4, 3, 2, 1, 0].map((i) => { const f = keyOf(D, i), r = C.rooms.find((x) => x.k === f); return `<li><span class="nm"><b>${LEVEL[i]} ${FLOORS[f].name}</b><small>${!r.off ? `裝潢約 ${wan(r.fit)}` : `${f === 'ai' ? '工作室空著，機房照常' : '空著'}，裝潢加家具約 ${wan(r.rest)}`}</small></span>${f === 'garage' ? '' : `<div class="seg two" role="group" aria-label="${FLOORS[f].name}要不要裝潢">${[[0, '裝好'], [1, '空著']].map(([v, t]) => `<button id="${v ? 'later' : 'now'}-${f}" data-do="later" data-v="${f}:${v}" aria-pressed="${r.off === !!v}">${t}</button>`).join('')}</div>`}</li>`; }).join('')}</ul>${D.later.length > 1 ? '<div class="row"><button class="btn" id="fill" data-do="fill">全部裝好</button></div>' : ''}<div class="sum">${stat('裝潢的模擬花費', 'fit', D, C, ui)}</div>`, '空著的樓層也能住，只是會有回音。')}${next('fit', ui)}`,
   furnish: (D, C, ui) => {
     const chips = `<div class="chips" role="group" aria-label="選樓層">${[5, 4, 3, 2, 1, 0].map((i) => `<button id="fl-${i}" data-do="floor" data-v="${i}" aria-pressed="${ui.focus === i}">${i === 5 ? 'R' : i + 1} ${floorName(keyOf(D, i), D.pool, 1)}</button>`).join('')}</div>`, sum = `<div class="sum">${stat('家具家電合計', 'stuff', D, C, ui)}</div>`;
     if (ui.focus == null) return `${top('家具自己擺', '選一層進去，拖曳家具就能移動。')}${chips}${sum}${next('furnish', ui)}`;
     const f = keyOf(D, ui.focus), list = D.items[f], bad = Object.keys(ui.bad).length;
-    if (off(D, f)) return `${top('家具自己擺', '選一層進去，拖曳家具就能移動。')}${chips}<p>${f === 'ai' ? '工作室還空著，伺服器機房照常。' : `${FLOORS[f].name}還空著，現在只有回音。`}</p><div class="row"><button class="btn go" id="now-here" data-do="later" data-v="${f}:0">把這層裝好，約 ${wan(C.rooms.find((x) => x.k === f).rest)}</button></div>${sum}${next('furnish', ui)}`;
+    if (off(D, f)) return `${top('家具自己擺', '選一層進去，拖曳家具就能移動。')}${chips}<p>${f === 'ai' ? '工作室還空著，伺服器機房照常。' : `${FLOORS[f].name}還空著，現在只有回音。`}</p><div class="row"><button class="btn go" id="now-here" data-do="later" data-v="${f}:0">把這層裝好，連家具約 ${wan(C.rooms.find((x) => x.k === f).rest)}</button></div>${sum}${next('furnish', ui)}`;
     const kinds = GROUPS.map((g) => [g, Object.entries(ITEMS).filter(([, i]) => i.g === g && !i.fix)]);
     return `${top('家具自己擺', '在圖上拖曳，靠近牆會自動貼齊。選到之後可以轉向、複製或刪除，也能按箭頭一點一點移。')}${chips}
     ${sec(floorTitle(ui.focus, f, D.pool), `${bad ? `<p class="flag">有 ${bad} 件卡住了，清單裡標成橘色。</p>` : ''}<ul class="list">${list.map((i) => `<li><button id="it-${i.id}" data-do="pick" data-v="${i.id}" aria-pressed="${i.id === ui.sel}">${ITEMS[i.t].n}${ui.bad[i.id] ? `<small class="bad">${ui.bad[i.id]}</small>` : ''}</button><span>${size(i.t)}　${ITEMS[i.t].p ? wan(ITEMS[i.t].p) : '不計價'}</span></li>`).join('') || '<li>這層還沒有家具</li>'}</ul><div class="row">${undoBtn(ui)}<button class="btn" id="redo" data-do="redo"${ui.redo ? '' : ' disabled'}>重做</button><button class="btn" id="tidy" data-do="tidy">恢復這層原本的擺法</button></div>`)}
@@ -98,12 +99,13 @@ export const PANELS = {
     ${sum}${next('furnish', ui)}`;
   },
   live: (D, C, ui) => { const { day, today: T } = ui, kind = DAYS[day.kind], E = T.events, lv = (e) => LEVEL[e.level], hours = [8, 12, 16, 20, 24].filter((h) => h - T.start > 1);
-    return `${top('住進去過一天', day.over ? '' : `你擺成怎樣，就怎樣住，${T.total >= 120 ? '兩' : '一'}分多鐘過完。`)}
-    <section class="live">${day.over ? ending(D, C, ui) : `<div class="keys"><button class="btn" id="prev" data-do="jump" data-v="-1">上一件</button><button class="btn go" id="live-go" data-do="live" data-out="go">${val('go', D, C, ui)}</button><button class="btn" id="next" data-do="jump" data-v="1">下一件</button><button class="btn" id="pace" data-do="pace" data-out="pace">${val('pace', D, C, ui)}</button></div>`}
+    return `${top('住進去過一天', day.over ? '' : `${T.crew.length ? '家裡有什麼，就玩什麼' : '你擺成怎樣，就怎樣住'}，${T.total % 60 > 44 ? `快${'一兩三四'[Math.floor(T.total / 60)]}分鐘` : `${'一兩三四'[Math.max(0, Math.floor(T.total / 60) - 1)]}分多鐘`}過完。`)}
+    <section class="live">${day.over ? ending(D, C, ui) : `<div class="keys"><button class="btn" id="prev" data-do="jump" data-v="-1">上一件</button><button class="btn go" id="live-go" data-do="live" data-out="go">${val('go', D, C, ui)}</button><button class="btn" id="next" data-do="jump" data-v="1">下一件</button><button class="btn" id="pace" data-do="pace" data-out="pace">${val('pace', D, C, ui)}</button></div>${day.invite && day.kind !== 'party' ? '<div class="row"><button class="btn" id="invite" data-do="kind" data-v="party">叫朋友來開趴</button></div>' : ''}`}
       <div class="trip" id="trip" style="--sky:linear-gradient(90deg,${sky(T)})">${track(T)}<input type="range" id="hour" data-set="ui.hour" data-k="when" aria-label="今天幾點" min="${T.start}" max="${T.end}" step="0.05" value="${ui.hour}"><div class="hours" aria-hidden="true">${hours.map((h) => `<i style="left:${(100 * (h - T.start)) / (T.end - T.start)}%">${h}</i>`).join('')}</div></div>
       <p class="think" data-out="think"></p>
-      <div class="sum four">${stat(C.pool.area ? '池水' : '熱水', 'warm', D, C, ui)}${stat('機櫃在忙', 'load', D, C, ui)}${stat('你的電量', 'juice', D, C, ui)}${stat('電梯坐了', 'rode', D, C, ui)}</div></section>
+      <div class="sum four">${stat(C.pool.area ? '池水' : '熱水', 'warm', D, C, ui)}${stat('機櫃在忙', 'load', D, C, ui)}${stat(T.crew.length ? '社交電量' : '你的電量', 'juice', D, C, ui)}${stat('電梯坐了', 'rode', D, C, ui)}</div></section>
     ${sec('換一種日子', `${seg('kind', 'kind', Object.entries(DAYS).map(([k, v]) => [k, v.name]), day.kind)}<p class="soft">${kind.note}</p>`)}
+    ${T.crew.length ? sec('今天的客人', `<div class="pals">${PALS.map((p, i) => `<label for="pal-${i}"><span><i style="background:${p.shirt}"></i>${p.job}</span><input id="pal-${i}" data-pal="${i}" value="${esc(day.pals[i])}" maxlength="6" autocomplete="off" spellcheck="false" enterkeyhint="done"></label>`).join('')}</div>`, '改成你朋友的名字，他們就會來。名字只記在這台裝置。') : ''}
     ${hollow(D)}
     ${sec('今天的行程', `<ol class="list plan" id="plan">${E.map((e, i) => `<li><button id="ev-${i}" data-do="event" data-v="${i}"><time>${hhmm(e.h)}</time>${e.name}</button><span>${lv(e)}</span></li>`).join('')}</ol>`, '點一件，直接跳到那時候。')}
     ${day.had.length ? sec('拿過的稱號', `<ul class="medals">${day.had.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`, `住了 ${day.n + (day.over ? 1 : 0)} 天，拿到 ${day.had.length} 個，一共有 ${TITLE_COUNT} 個。換換家具、樓層或日子，會出現別的。`) : ''}
@@ -119,8 +121,9 @@ function track(T) {
 }
 // 一天結束：稱號、今天的數字、差一點點就怎樣
 function ending(D, C, ui) {
-  const T = ui.today, { title, v, was } = ui.day.over, tip = almost(T, ui.day.kind), bits = [`電梯坐了 ${v.floors} 層`, C.pool.area && T.events.some((e) => e.id === 'swim') ? `池水 ${n1(C.water)} 度` : '', T.left == null ? '' : T.left >= 0 ? `垃圾車剩 ${T.left.toFixed(1)} 秒` : `垃圾車差 ${(-T.left).toFixed(1)} 秒`, T.ups ? `停電 ${T.out} 分鐘` : ''].filter(Boolean);
-  return `<div class="card"><p>今天的稱號</p><h3>${esc(title)}</h3><p>${bits.join('，')}。${was != null && was !== v.floors ? `上次電梯坐了 ${was} 層。` : ''}</p><div class="row"><button class="btn go" id="live-go" data-do="live">再過一天</button>${ui.day.over.next ? `<button class="btn" id="other" data-do="kind" data-v="${ui.day.over.next}">換${DAYS[ui.day.over.next].name}</button>` : ''}${tip ? `<button class="btn" id="tip" data-do="go" data-v="${tip[2]}" data-at="${tip[3] || ''}">${tip[1]}</button>` : ''}</div>${tip ? `<p>${tip[0]}</p>` : ''}</div>`;
+  const T = ui.today, { title, v, was } = ui.day.over, tip = almost(T, ui.day.kind), bits = [`電梯坐了 ${v.floors} 層`, C.pool.area && T.events.some((e) => e.id === 'swim') ? `池水 ${n1(C.water)} 度` : '', T.left == null ? '' : T.left >= 0 ? `垃圾車剩 ${T.left.toFixed(1)} 秒` : `垃圾車差 ${(-T.left).toFixed(1)} 秒`, T.ups ? `停電 ${T.out} 分鐘` : '', T.cups ? `收了 ${T.cups} 個杯子` : ''].filter(Boolean), names = ui.day.pals;
+  const photo = ui.album ? `<figure class="pola"><img src="${ui.album}" width="960" height="720" alt="${names.map(esc).join('、')}和你在屋頂的合照"><figcaption>第 ${ui.day.n + 1} 天，${names.map(esc).join('、')}和我</figcaption></figure>${ui.nosave ? '' : '<button class="btn" id="album" data-do="album">存下這張</button>'}` : '';
+  return `<div class="card">${photo}<p>今天的稱號</p><h3>${esc(title)}</h3><p>${bits.join('，')}。${was != null && was !== v.floors ? `上次電梯坐了 ${was} 層。` : ''}</p><div class="row"><button class="btn go" id="live-go" data-do="live">再過一天</button>${ui.day.over.next ? `<button class="btn" id="other" data-do="kind" data-v="${ui.day.over.next}">換${DAYS[ui.day.over.next].name}</button>` : ''}${tip ? `<button class="btn" id="tip" data-do="go" data-v="${tip[2]}" data-at="${tip[3] || ''}">${tip[1]}</button>` : ''}</div>${tip ? `<p>${tip[0]}</p>` : ''}</div>`;
 }
 export const fitted = (f, was, C) => `${nameOf(f)}裝好了，模擬花費從 ${wan(was)}變成 ${wan(C.total)}。`;
 const size = (t) => ITEMS[t].s.slice(0, 2).map((v) => n0(v * 100)).join(' × ');

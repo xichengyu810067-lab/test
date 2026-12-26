@@ -134,7 +134,7 @@ export function partitions(floor, fr) {
   const lobby = floor === 'ai' || floor === 'play', iron = floor === 'ai' ? { color: '#3a4749' } : {}; // 這兩層後半間要關起來，所以留一小段走道通衛浴
   // 服務帶：衛浴與管道間
   const bd = lobby ? lift + 0.12 : lift + 0.35, ud = floor === 'ai' && !small ? bath + 0.5 : bath + 0.15;
-  Z(f, lift, bath, [{ a: bd, b: bd + 0.8, kind: 'door' }]);
+  Z(f, lift, bath, [{ a: bd, b: bd + 0.8, kind: 'door', ...(floor === 'play' && { swing: { end: 'a', to: 1 } }) }]);
   const inside = floor === 'play' || floor === 'live'; // 這兩層的管道間從衛浴進出，外側留給螢幕和冰箱
   X(lift, f, w); X(bath, f, w, inside ? [{ a: f + 1.45, b: w - 0.15, kind: 'door' }] : []); Z(f, bath, d, inside ? [] : [{ a: ud, b: ud + 0.75, kind: 'door' }]);
   if (floor === 'garage') {
@@ -145,7 +145,7 @@ export function partitions(floor, fr) {
   if (lobby) {
     const o = floor === 'play' ? { t: 0.2 } : {}, gap = { a: f - 1.02, b: f - 0.1, sill: 0, head: 2.4, kind: 'gap' };
     X(bz, 0, f, floor === 'ai' ? [{ a: 0.12, b: f - 1.2, sill: 0.08, head: 2.7, kind: 'glass' }, gap] : [gap], o);
-    Z(f - 1.1, bz, bz + 1.3, [{ a: bz + 0.2, b: bz + 1.1, kind: 'door', ...iron }], o); X(bz + 1.3, f - 1.1, f, [], o);
+    Z(f - 1.1, bz, bz + 1.3, [{ a: bz + 0.2, b: bz + 1.1, kind: 'door', swing: { end: 'b', to: 1 }, ...iron }], o); X(bz + 1.3, f - 1.1, f, [], o);
   }
   if (floor === 'ai' && !small) X(bz + 3.3, 0, f, [{ a: f - 1.05, b: f - 0.15, kind: 'door', ...iron }]);
   if (floor === 'bed') { X(zones.F[3] * 0.72, 0.35, f - 1.25, [], { t: 0.16, low: 1.7 }); X(bz, 0, f, [{ a: 1.9, b: f - 1.22, sill: 0, head: 2.4, kind: 'gap' }]); }
@@ -159,7 +159,7 @@ export function skin(floor, fr, side = true) {
   const right = [stairWin, bathWin], nookWin = { a: f + 0.35, b: w - 0.35, sill: 0.45, head: 2.7, kind: 'window' };
   const big = { a: 0.3, b: f - 0.3, sill: 0.02, head: 2.8, kind: 'glass' };
   const base = { front: [big, nookWin], back: [], left: [], right };
-  if (floor === 'garage') return { ...base, front: [{ a: 0.12, b: f - 1.32, sill: 0, head: 2.6, kind: 'gap' }, { a: f - 1.1, b: f - 0.15, sill: 0.4, head: 2.6, kind: 'window' }, { a: f + 0.35, b: f + 1.4, sill: 0, head: 2.5, kind: 'door' }, { a: f + 1.5, b: w - 0.3, sill: 0.2, head: 2.5, kind: 'window' }], back: [{ a: 0.4, b: f - 0.4, sill: 0.02, head: 2.6, kind: 'glass' }], left: left([bz + 1.8, d - 1, 1.2, 2.4]) };
+  if (floor === 'garage') return { ...base, front: [{ a: 0.12, b: f - 1.32, sill: 0, head: 2.6, kind: 'gap' }, { a: f - 1.1, b: f - 0.15, sill: 0.4, head: 2.6, kind: 'window' }, { a: f + 0.35, b: f + 1.4, sill: 0, head: 2.5, kind: 'door', swing: { end: 'b', to: 1 } }, { a: f + 1.5, b: w - 0.3, sill: 0.2, head: 2.5, kind: 'window' }], back: [{ a: 0.4, b: f - 0.4, sill: 0.02, head: 2.6, kind: 'glass' }], left: left([bz + 1.8, d - 1, 1.2, 2.4]) };
   if (floor === 'ai') return { ...base, back: [{ a: f - 1.5, b: f - 0.6, sill: 2.1, head: 2.7, kind: 'window' }], left: left([1, 2.8]) };
   if (floor === 'play') return { ...base, left: left([0.8, 2.2]) };
   if (floor === 'bed') return { ...base, back: [{ a: 0.4, b: f - 0.4, sill: 0.35, head: 2.7, kind: 'glass' }], left: left([0.8, 1.9]) };
@@ -177,3 +177,7 @@ export function finishes(floor, fr) {
   if (floor === 'live') return [[[0, 0, f, bz], 'main'], [strip, 'main'], [[0, bz, f, d], 'stone'], [wet, 'wet']];
   return [];
 }
+
+// 小人會走過去的門。swing：{end 門軸在哪一端, to 往哪一側開}；經過的時候會自己打開
+export const doorKey = (axis, at, o) => `${axis}${at}:${r2(o.a)}`;
+export const doorsOf = (floor, fr) => (floor === 'pool' ? [] : [...partitions(floor, fr), ...(floor === 'garage' ? [{ axis: 'x', at: -0.09, open: skin(floor, fr).front }] : [])].flatMap((w) => w.open.filter((o) => o.swing).map((o) => ({ key: doorKey(w.axis, w.at, o), axis: w.axis, at: w.at, a: o.a, b: o.b }))));

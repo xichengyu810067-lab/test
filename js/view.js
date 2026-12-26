@@ -12,7 +12,7 @@ const D2R = Math.PI / 180, UP = new THREE.Vector3(0, 1, 0), REST = 30000, LEFT =
 
 export class View {
   constructor(el, house, hooks) {
-    this.el = el; this.house = house; this.hooks = hooks; this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.el = el; this.house = house; this.hooks = hooks; const less = matchMedia('(prefers-reduced-motion: reduce)'); this.calm = less.matches; less.addEventListener('change', () => { this.calm = less.matches; this.ctl.enableDamping = !less.matches; this.stir(); });
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     r.setClearColor(0, 0); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = THREE.ACESFilmicToneMapping;
     el.prepend(r.domElement); r.domElement.setAttribute('role', 'img'); r.domElement.setAttribute('aria-label', '可旋轉的房子 3D 模型');
@@ -22,7 +22,7 @@ export class View {
     Object.assign(this.sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 5, far: 90 });
     this.hemi = new THREE.HemisphereLight('#eafcff', '#cdb89a', 1); this.scene.add(this.sun, this.sun.target, this.hemi, house.root);
     this.ctl = new OrbitControls(this.cam, r.domElement); Object.assign(this.ctl, { enableDamping: !this.calm, dampingFactor: 0.09, minPolarAngle: 0.04, maxPolarAngle: 1.52, minDistance: 8, maxDistance: 130, zoomSpeed: 0.8, rotateSpeed: 0.75 });
-    this.ctl.addEventListener('change', () => this.moved()); this.ctl.addEventListener('start', () => { this.take(); this.hooks.touched?.(true); }); this.ctl.addEventListener('end', () => this.hooks.touched?.(false));
+    this.ctl.addEventListener('change', () => this.moved()); this.ctl.addEventListener('start', () => { this.had = this.user; this.take(); this.hooks.touched?.(true); }); this.ctl.addEventListener('end', () => this.hooks.touched?.(false));
     this.mark = this.makeMark(); this.scene.add(this.mark); this.tweens = new Set(); this.labels = []; this.t0 = performance.now(); this.k = 0; this.setNight(0, 0);
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el); this.io = new IntersectionObserver(([e]) => { this.seen = e.isIntersecting; this.wake(); }); this.io.observe(el);
     document.addEventListener('visibilitychange', () => this.stir()); for (const n of ['pointerdown', 'pointermove', 'wheel', 'keydown']) window.addEventListener(n, () => this.stir(), { passive: true });
@@ -41,7 +41,7 @@ export class View {
   dirty(shadow) { this.need = true; if (shadow) this.renderer.shadowMap.needsUpdate = true; this.wake(); }
   moved() { const d = new THREE.Vector3().subVectors(this.cam.position, this.ctl.target).normalize(); if (this.house.levels && this.house.walls(d)) this.renderer.shadowMap.needsUpdate = true; this.dirty(); }
   frame(t) {
-    this.raf = 0; const busy = this.tweens.size > 0; if (this.rein) this.bound(); for (const w of [...this.tweens]) { const k = Math.min(1, (t - w.t) / w.d); w.f(ease(k)); if (k >= 1) { this.tweens.delete(w); w.done?.(); } this.need = true; }
+    this.raf = 0; if (this.renderer.getPixelRatio() !== this.sharp()) this.resize(); const busy = this.tweens.size > 0; if (this.rein) this.bound(); for (const w of [...this.tweens]) { const k = Math.min(1, (t - w.t) / w.d); w.f(ease(k)); if (k >= 1) { this.tweens.delete(w); w.done?.(); } this.need = true; }
     if (this.ctl.enableDamping && (!this.fly || this.fly.free)) this.ctl.update();
     const amb = this.alive(); if (amb && t - (this.ta || 0) > 40) { this.ta = t; this.house.tick((t - this.t0) / 1000); this.need = true; }
     if (this.need) { this.need = false; const a = performance.now(); this.renderer.render(this.scene, this.cam); this.place(); const ms = performance.now() - a; this.cost = (this.cost || 8) * 0.9 + ms * 0.1; if (this.cost > 45 && !busy) this.lazy = true; }
@@ -64,7 +64,7 @@ export class View {
     this.pose = p; const [a, b] = this.box(), c = new THREE.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), near = p.near && this.goal, bend = this.bent = this.leaned = this.easing = (near && this.leanTo) || 0, az = p.az * D2R + bend, el = p.el * D2R;
     const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)), rt = new THREE.Vector3(0, 1, 0).cross(dir).normalize(), up = new THREE.Vector3().crossVectors(dir, rt);
     const ty = Math.tan((this.cam.fov * D2R) / 2), inset = this.inset || { l: 0, r: 0, t: 0, b: 0 }, W = this.w || 1, H = this.h || 1, uw = Math.max(80, W - inset.l - inset.r), uh = Math.max(80, H - inset.t - inset.b), pad = p.pad ?? 0.94; let D = 8; this.rein = near ? [az - bend - LEFT, az - bend + RIGHT, LOW] : null;
-    if (near) { this.wide = this.wideTo || 1; D = Math.max(9, Math.max((p.near * H) / uh, (p.near * 0.86 * H) / uw) / (2 * ty)) * this.wide; this.dest = [dir.clone().multiplyScalar(D), rt, up]; c.copy(this.centre(...this.dest)); this.eyes = c; } else { this.eyes = null; this.bound(); } // 跟著人走：中心點是活的，chase() 會一直推它
+    if (near) { this.wide = this.wideTo || 1; D = Math.max(9, Math.max((p.near * H) / uh, (p.near * 0.86 * H) / uw) / (2 * ty)); this.seeing = (D * 2 * ty * uw) / H; D *= this.wide; this.dest = [dir.clone().multiplyScalar(D), rt, up]; c.copy(this.centre(...this.dest)); this.eyes = c; } else { this.eyes = null; this.bound(); } // 跟著人走：中心點是活的，chase() 會一直推它
     if (!near) for (const x of [a[0], b[0]]) for (const y of [a[1], b[1]]) for (const z of [a[2], b[2]]) { const v = new THREE.Vector3(x, y, z).sub(c), X = Math.abs(v.dot(rt)), Y = Math.abs(v.dot(up)), Z = v.dot(dir); D = Math.max(D, (Y * H) / (uh * ty * pad) + Z, (X * H) / (uw * ty * pad) + Z); }
     if (!near) { const k = (2 * ty * D) / H; c.addScaledVector(rt, (-(inset.l - inset.r) / 2) * k).addScaledVector(up, ((inset.t - inset.b) / 2) * k); }
     const from = { p: this.cam.position.clone().sub(this.ctl.target), t: this.ctl.target.clone() }, s0 = new THREE.Spherical().setFromVector3(from.p.lengthSq() ? from.p : dir.clone().multiplyScalar(D)), s1 = new THREE.Spherical().setFromVector3(dir.clone().multiplyScalar(D));
@@ -84,7 +84,8 @@ export class View {
   chase(dt, snap = false) { // 每一格推一點點，角度和遠近留給使用者；搭電梯時自動退遠一點
     if (!this.eyes || !this.goal) return; const q = snap ? 1 : 1 - Math.exp(-dt * 3.2), t = this.ctl.target, arm = this.cam.position.clone().sub(t), w0 = this.wide || 1; this.eyes.lerp(this.fly ? this.centre(...this.dest) : this.centre(arm), q); // 還在飛的時候，用飛到以後的距離來算
     if (this.fly) return; const w = this.wide = w0 + ((this.wideTo || 1) - w0) * (snap ? 1 : 1 - Math.exp(-dt * 2.4)); arm.multiplyScalar(w / w0);
-    const g = snap ? 1 : 1 - Math.exp(-dt * 4.5); this.easing += ((this.leanTo || 0) - this.easing) * g; const a = this.user ? 0 : (this.easing - this.leaned) * g; if (a) { this.leaned += a; arm.applyAxisAngle(UP, a); } t.copy(this.eyes); // leanTo：這件事要從旁邊一點看才看得到臉。自己轉過鏡頭就不再幫忙轉
+    const g = snap ? 1 : 1 - Math.exp(-dt * 4.5), [lo, hi] = this.rein, h = Math.atan2(arm.x, arm.z), own = Math.abs(h - lo - LEFT - this.leaned) > 0.02, to = this.leanTo || 0; this.easing += ((own && to ? this.leaned : to) - this.easing) * g; const a = (this.easing - this.leaned) * g; // leanTo：這件事要從旁邊一點看才看得到臉。自己轉過鏡頭就不再幫忙轉，但這件事過完，幫忙轉的一定轉回來
+    if (a) { this.leaned += a; arm.applyAxisAngle(UP, Math.min(Math.max(hi, h), Math.max(Math.min(lo, h), h + a)) - h); } t.copy(this.eyes);
      this.cam.position.copy(t).add(arm); this.cam.lookAt(t); this.cam.updateMatrixWorld(); this.moved();
   }
   from(a) { const [arm, rt, up] = this.dest.map((v) => v.clone().applyAxisAngle(UP, a - this.bent)); return this.centre(arm, rt, up).add(arm); } // 跟著人走、再往旁邊轉 a 的話，鏡頭會在哪裡
@@ -110,7 +111,7 @@ export class View {
   setLabels(list) { for (const l of this.labels) l.el.remove(); this.labels = list.map((l) => { const el = document.createElement('span'); el.className = 'tag' + (l.cls ? ' ' + l.cls : ''); el.textContent = l.text; this.el.append(el); return { el, p: new THREE.Vector3(...l.at), when: l.when }; }); this.dirty(); }
   place() { const v = new THREE.Vector3(); for (const l of this.labels) { v.copy(l.p).project(this.cam); const x = (v.x * 0.5 + 0.5) * this.w, y = (-v.y * 0.5 + 0.5) * this.h; l.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`; l.el.style.opacity = v.z < 1 && x > 8 && x < this.w - 8 && (!l.when || l.when()) ? 1 : 0; } if (this.bubble && this.head) this.float(v); }
   float(v) { // 對話泡泡：放在頭上，太靠邊就往裡面挪，尾巴還是指著頭
-    const b = this.bubble; if (b.textContent !== this.said) { this.said = b.textContent; this.bw = b.offsetWidth / 2; this.bh = b.offsetHeight; } v.copy(this.head).project(this.cam); const x = (v.x * 0.5 + 0.5) * this.w, y = (-v.y * 0.5 + 0.5) * this.h, m = this.bw + 8, i = this.inset, px = Math.min(this.w - m, Math.max((i ? i.l - 8 : 0) + m, x)), py = Math.min(this.h - 8, Math.max((i?.t || 0) + this.bh + 4, y));
+    const b = this.bubble, now = b.textContent + (b.dataset.who || ''); if (now !== this.said) { this.said = now; this.bw = b.offsetWidth / 2; this.bh = b.offsetHeight; } v.copy(this.head).project(this.cam); const x = (v.x * 0.5 + 0.5) * this.w, y = (-v.y * 0.5 + 0.5) * this.h, m = this.bw + 8, i = this.inset, px = Math.min(this.w - m, Math.max((i ? i.l - 8 : 0) + m, x)), py = Math.min(this.h - 8, Math.max((i?.t || 0) + this.bh + 4, y));
     b.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-100%)`; b.style.setProperty('--tail', `${Math.min(this.bw - 16, Math.max(16 - this.bw, x - px)).toFixed(1)}px`); b.classList.toggle('far', Math.abs(x - px) > this.bw + 6 || y < py - 4);
   }
   // ---- 選取框 ----
@@ -142,7 +143,7 @@ export class View {
     el.addEventListener('pointermove', (e) => { if (!drag) { if (e.pointerType === 'mouse' && !e.buttons && this.edit) { cast(e); el.style.cursor = itemAt() ? 'grab' : ''; } return; } if (e.pointerId !== drag.id) return; if (!drag.on && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5) return; if (!drag.on) { drag.on = true; this.hooks.dragStart?.(); } el.style.cursor = 'grabbing'; cast(e); if (floorHit()) this.hooks.drag?.(drag.i.id, hit.x + drag.dx, hit.z + drag.dz); }, true);
     const up = (e) => {
       fingers.delete(e.pointerId); if (drag?.id === e.pointerId) { const was = drop(); if (!fingers.size) this.ctl.enabled = true; if (!was.on && was.tap && was.tap !== was.i.id && e.type === 'pointerup') this.hooks.select?.(was.tap); return; }
-      if (!fingers.size) this.ctl.enabled = true; if (!down || e.type !== 'pointerup' || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 || performance.now() - down.t > 600) return; const b = this.bubble, q = b && !/gone|far/.test(b.className) && b.getBoundingClientRect(); if (q && e.clientX > q.left - 6 && e.clientX < q.right + 6 && e.clientY > q.top - 6 && e.clientY < q.bottom + 12) return this.hooks.you?.(); cast(e); this.click(ray); // 點到對話泡泡，就是點到他
+      if (!fingers.size) this.ctl.enabled = true; if (!down || e.type !== 'pointerup' || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 || performance.now() - down.t > 600) return; this.user = this.had; if (this.fly) this.fly.free = this.had; const b = this.bubble, q = b && !/gone|far/.test(b.className) && b.getBoundingClientRect(); if (q && e.clientX > q.left - 6 && e.clientX < q.right + 6 && e.clientY > q.top - 6 && e.clientY < q.bottom + 12) return this.hooks.you?.(); cast(e); this.click(ray); // 點到對話泡泡，就是點到他
     };
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, up, true);
   }

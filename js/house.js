@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Pen, mats, surface, floorPatch, wallPatch, wall } from './kit.js';
 import { build } from './furniture.js';
-import { FH, SLAB, TANK, TOP, frame, partitions, skin, finishes, fixedItems, poolBox, showerZ } from './plan.js';
+import { FH, SLAB, TANK, TOP, frame, partitions, skin, finishes, fixedItems, poolBox, showerZ, doorKey } from './plan.js';
 
 const WALL_H = FH - SLAB, CUT = 1.15, LAP = 0.006, SHAFT = 1.9; // LAP：外牆各塊互相多疊一點，夜裡才不會從接縫漏光
 const PH = 2.75, LH = 4.65; // 屋頂的樓梯間和電梯塔高度。電梯停到屋頂，上方要留 4.5 m
@@ -92,6 +92,15 @@ function treeAt(x, z, k, S, seed = 0) {
 }
 
 // ---------- 一層樓 ----------
+// 有人會走過去的門，門板另外掛在轉軸上，才打得開
+function hang(g, S, { axis, at, open }, cut) {
+  for (const o of open) if (o.swing) {
+    const { end, to } = o.swing, L = o.b - o.a - 0.04, H = cut ? Math.min(2.3, cut) : 2.3, p = new Pen(S); p.box(L, H, 0.05, L / 2, 0, 0, o.color || '#8a5a3a'); if (H > 1.1) p.box(0.04, 0.15, 0.14, L - 0.08, 0.95, 0, '#d8d8d4', { layer: 'shiny' });
+    const m = p.done(), u = end === 'b' ? o.b - 0.03 : o.a + 0.03, back = end === 'b' ? -1 : 1, shut = axis === 'x' ? (back < 0 ? Math.PI : 0) : (-back * Math.PI) / 2; if (axis === 'x') m.position.set(u, 0, at); else m.position.set(at, 0, u);
+    m.rotation.y = shut; m.userData.door = { key: doorKey(axis, at, o), shut, turn: ((axis === 'x' ? -1 : 1) * back * to * Math.PI) / 2 }; g.add(m);
+  }
+  return g;
+}
 function makeLevel(floor, fr, S, items, racks, side) {
   const L = { floor, group: new THREE.Group(), side: {}, y: 0 }, { w, d, f } = fr, sk = skin(floor, fr, side);
   let p = new Pen(S); slabs(p, fr, S, 0, SLAB, floor !== 'garage', S.facade, S.white);
@@ -108,11 +117,11 @@ function makeLevel(floor, fr, S, items, racks, side) {
           else { q.box(f - 1.44, 0.34, 0.12, (f - 1.2) / 2, 2.42, -0.2, S.louver); q.box(1.5, 0.08, 1.1, f + 0.95, 2.62, -0.65, S.louver); }
         }
       }
-      return q.done(); };
+      return hang(q.done(), S, { ...c, open: sk[k] }, cut); };
     L.side[k] = { full: mk(0), cut: mk(CUT) };
   }
-  const parts = partitions(floor, fr), inner = (cut) => { const q = new Pen(S); for (const c of parts) wall(q, { h: c.low || WALL_H, ...c, color: S.wall, cut }); return q.done(); };
-  L.inner = { full: inner(0), cut: inner(CUT) };
+  const parts = partitions(floor, fr), inner = (cut) => { const q = new Pen(S); for (const c of parts) wall(q, { h: c.low || WALL_H, ...c, color: S.wall, cut }); const g = q.done(); for (const c of parts) hang(g, S, c, cut); return g; };
+  L.inner = { full: inner(0), cut: inner(CUT) }; L.hinges = [L.inner, L.side.front].flatMap((g) => [...g.full.children, ...g.cut.children]).filter((m) => m.userData.door);
   // 樓梯與電梯井
   p = new Pen(S); stairs(p, fr, S); shaft(p, fr, S, WALL_H + SLAB); L.core = p.done();
   p = new Pen(S); stairs(p, fr, S, CUT, floor !== 'garage'); shaft(p, fr, S, CUT); L.coreCut = p.done();
@@ -196,7 +205,7 @@ function makeRoof(fr, S, pool, items) {
   p.box(w - sx, 1.0, lift - stair, (sx + w) / 2, top - 0.1, (stair + lift) / 2, S.facade); p.box(w - sx + 0.08, 0.08, lift - stair, (sx + w) / 2, top + 0.98, (stair + lift) / 2, S.metal); R.house = p.done(); // 管道間出口，只到腰高
   p = new Pen(S); p.box(0.05, 2.2, lift - stair - 0.9, f, top, (stair + lift) / 2, '#c7d0cd'); p.box(0.14, 0.15, 0.04, f, top + 0.95, lift - 0.55, '#d8d8d4', { layer: 'shiny' }); R.leaf = p.done(); R.house.add(R.leaf); // 屋頂的電梯門：過一天的時候開著
   p = new Pen(S); for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { const x = f + 0.66 + i * 1.09, z = nook + 0.78 + j * 1.5; p.box(1.04, 0.04, 1.42, x, top + PH + 0.33, z, '#173a45', { layer: 'shiny', rx: 0.1 }); for (const s of [-1, 1]) { p.box(0.05, 0.24, 0.05, x + s * 0.44, top + PH + 0.15, z - 0.58, S.metal); p.box(0.05, 0.13, 0.05, x + s * 0.44, top + PH + 0.15, z + 0.58, S.metal); } for (let k = 1; k < 4; k++) p.box(0.01, 0.042, 1.4, x - 0.52 + k * 0.26, top + PH + 0.332, z, '#7fa5ad', { rx: 0.1 }); } R.solar = p.done();
-  p = new Pen(S); shaft(p, fr, S, TANK + LH - 0.05, 0, TANK + 0.9); R.core = p.done(); p = new Pen(S); stairsTop(p, fr, S, 0, true); R.stair = p.done(); R.stair.position.y = -FH; R.stair.visible = false;
+  p = new Pen(S); shaft(p, fr, S, TANK); shaft(p, fr, S, LH - 0.05, TANK, 0.9); R.core = p.done(); p = new Pen(S); stairsTop(p, fr, S, 0, true); R.stair = p.done(); R.stair.position.y = -FH; R.stair.visible = false;
   R.fixed = new THREE.Group(); const at = (i) => { const g = spawn(i, S); g.position.y = top; R.fixed.add(g); }; if (wet) at({ t: 'pump', x: (f + w) / 2, z: lift + 0.75, r: 0 }); at({ t: 'outshower', x: w - 0.6, z: showerZ(fr), r: 270 });
   R.loose = new THREE.Group(); setRoofLoose(R, items, S);
   R.lamp = new THREE.PointLight(wet ? '#c9f4ee' : '#ffcf96', 0, 13, 1.6); R.lamp.position.set((x0 + x1) / 2 + 0.3, top + (wet ? 0.5 : 1.8), wet ? (z0 + z1) / 2 : d * 0.4); R.lamp2 = new THREE.PointLight('#ffcf96', 0, 9, 1.8); R.lamp2.position.set(f - 1.2, top + 2.3, (stair + lift) / 2);
@@ -223,7 +232,7 @@ function makeSite(fr, S, pool, lot0) { // lot0 = {w, d, front}：右邊貼近地
   const yard = new THREE.Group(); p = new Pen(S); const wl = '#e9ece8'; p.box(0.12, 1.3, z1, x1 - 0.06, y, z1 / 2, wl); p.box(lotW, 1.3, 0.12, (x0 + x1) / 2, y, z1 - 0.06, wl);
   p.box(w - 0.4, 0.4, 0.5, w / 2, y, z1 - 0.6, S.pot); for (let i = 0; i < 12; i++) p.ball(0.24 + (i % 3) * 0.05, 0.4 + i * (w - 0.8) / 11, y + 0.52 + (i % 2) * 0.12, z1 - 0.6, i % 2 ? S.leaf : S.leaf2, { rough: 1, sy: 1.15 }); for (let k = -0.5; k > z0 + 0.3; k -= 0.62) p.box(1.1, 0.05, 0.42, fr.f + 0.9, y - 0.02, k, S.stone);
   const pl = -z0 - 1.4; p.box(0.4, 0.4, pl, w - 0.2, y, z0 + 0.5 + pl / 2, S.pot); for (let i = 0; i < pl * 5; i++) p.ball(0.2, w - 0.2, y + 0.5 + (i % 2) * 0.08, z0 + 0.65 + i * 0.2, i % 2 ? S.leaf : S.leaf2, { rough: 1 }); p.box(0.3, 1.1, 0.4, fr.f + 1.75, y, z0 + 0.5, S.louver); yard.add(p.done(), treeAt(0.9, d + 1.9, 0.78, S, 1), treeAt(w - 0.5, d + 1.7, 0.8, S, 2)); g.add(yard);
-  const near = g.userData.near = treeAt(X0 + 1.6, z0 - 1.1, 1.0, S, 0); g.add(near, treeAt(X1 - 1.6, z0 - 1.1, 1.1, S, 2), treeAt(X0 + 2.0, z1 - 1.5, 1.5, S, 3), treeAt(X1 - 1.8, z1 - 2, 1.4, S, 1), treeAt(X1 - 2.6, 5, 1.15, S, 0));
+  const near = g.userData.near = new THREE.Group(); near.add(treeAt(X0 + 1.6, z0 - 1.1, 1.0, S, 0), treeAt(X0 + 2.0, z1 - 1.5, 1.5, S, 3)); g.add(near, treeAt(X1 - 1.6, z0 - 1.1, 1.1, S, 2), treeAt(X1 - 1.8, z1 - 2, 1.4, S, 1), treeAt(X1 - 2.6, 5, 1.15, S, 0));
   // 量地的界樁與紅線
   const stake = new THREE.Group(), RED = '#e8351f'; p = new Pen(S); for (const a of [x0, x1]) for (const b of [z0, z1]) { p.box(0.09, 1.1, 0.09, a, y - 0.1, b, '#c9986a'); p.box(0.12, 0.2, 0.12, a, y + 0.84, b, RED); } for (const b of [z0, z1]) p.box(lotW, 0.08, 0.08, (x0 + x1) / 2, y + 0.7, b, RED, { layer: 'glow' }); for (const a of [x0, x1]) p.box(0.08, 0.08, lotD, a, y + 0.7, (z0 + z1) / 2, RED, { layer: 'glow' }); stake.add(p.done()); g.add(stake);
   const ghost = new THREE.Group(); p = new Pen(S); for (let i = 0; i <= 6; i++) { const h = i === 6 ? DECK_Y : i * FH, e = 0.06; for (const z of [0, d]) p.box(w, e, e, w / 2, h, z, '#ffffff', { layer: 'glow' }); for (const x of [0, w]) p.box(e, e, d, x, h, d / 2, '#ffffff', { layer: 'glow' }); } for (const x of [0, w]) for (const z of [0, d]) p.box(0.06, DECK_Y, 0.06, x, 0, z, '#ffffff', { layer: 'glow' }); ghost.add(p.done());

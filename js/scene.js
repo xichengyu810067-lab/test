@@ -48,13 +48,20 @@ export function createScene(el, hooks) {
     }
     if (house.explode !== want && !whole) { const e0 = house.explode; view.tween(750, (q) => { house.explode = e0 + (want - e0) * q; house.settle(); }, () => { tags(); view.dirty(true); }); }
     view.edit = st.stage === 'furnish' && st.focus != null;
-    life ||= new Life(view, house); const live = st.stage === 'live'; if (live) { life.load(st.day); life.enter(); if (stage && !first) view.setHour(st.hour, 700, st.storm); } else life.leave();
+    life ||= new Life(view, house); const live = st.stage === 'live'; if (live) { life.names = st.pals; life.load(st.day); life.enter(); if (stage && !first) view.setHour(st.hour, 700, st.storm); } else life.leave();
     if (!house.sliding) house.show(); house.lights(view.k); if (live) life.act(st.now, 0, true); else if (first || chg('night') || was.stage === 'live') view.setNight(st.night, first ? 0 : 900);
     if (first || stage || focus || chg('size') || chg('cut') || chg('follow') || (st.stage === 'land' && chg('lot'))) pose(st);
     tags(); if (!st.sel) view.select(null); const { day, now, ...flatSt } = st; was = { ...flatSt, items: JSON.parse(J(st.items)), order: [...st.order], pool: { ...st.pool } }; view.dirty(shadow || stage || focus || moved); if (!warm) warm = setTimeout(prepare, live ? 0 : 2500);
   }
   // 過一天的燈比較多，畫面程式先在背後編好，走進去才不會頓一下
   let warm = 0; function prepare() { if (life.on) return; const set = [...house.levels, house.roof].flatMap((l) => [[l.lamp, true], [l.lamp2, false]]).concat([[life.lamp, true]]), was = set.map(([l]) => l.visible); set.forEach(([l, v]) => { l.visible = v; }); view.renderer.compile(view.scene, view.cam); set.forEach(([l], i) => { l.visible = was[i]; }); }
-  view.who = (ray) => { if (!life?.on || !life.me.root.visible) return false; const p = life.me.root.position.clone(); p.y += 0.8; if (ray.ray.distanceToPoint(p) > 0.75) return false; hooks.poke?.(); return true; };
-  return { update, view, house, act: (s, dt, snap) => { life?.act(s, dt, snap); life?.pace(dt); }, poke: (t) => life?.poke(t), pause: () => life?.pace(0), nudge(id, x, z, r) { const n = house.itemNode(id); if (n) { n.position.x = x; n.position.z = z; n.rotation.y = (r * Math.PI) / 180; view.dirty(true); } }, settled(items, floor) { was.items[floor] = JSON.parse(J(items)); }, THREE, FH, TANK };
+  view.who = (ray) => { if (!life?.on) return false; let b = null; [life.me, ...life.pals].forEach(({ root }, i) => { if (!root.visible) return; const p = root.position.clone(); p.y += 0.8; const d = ray.ray.distanceToPoint(p); if (d < (b ? b.d : 0.75)) b = { d, i }; }); if (!b) return false; hooks.poke?.(b.i - 1); return true; }; // -1 是自己，0 到 2 是朋友
+  // 大合照：擺回拍照那一刻，用另一台相機拍一張，再擺回現在。都在同一格裡做完，畫面不會閃
+  function photo(day) {
+    const e = day.events.find((x) => x.id === 'photo'), now = life?.s, r = view.renderer; if (!life?.on || !e || !now) return null; life.act(day.at(e.t + (e.t1 - e.t) * 0.7), 0, true);
+    const c = document.createElement('canvas'), src = r.domElement, W = src.width, H = src.height, cw = Math.min(W, (H * 4) / 3), ch = (cw * 3) / 4, z = e.spots.reduce((n, p) => n + p[1], 0) / e.spots.length, x = e.spots[0][0], far = Math.max(2.3, x - 0.3), to = new THREE.Vector3(x, house.floorY(5) + 1.34, z), cam = new THREE.PerspectiveCamera((2 * Math.atan((1.5 * H) / ch / far) * 180) / Math.PI, W / H, 0.1, 400); // 相機架在屋頂另一邊，隔著泳池拍
+    cam.position.set(x - far, to.y + 0.12, z); cam.lookAt(to); if (life.deco) life.deco.halo.material.opacity *= 0.3; r.shadowMap.needsUpdate = true; r.render(view.scene, cam); c.width = 960; c.height = 720; const g = c.getContext('2d'), sky = g.createLinearGradient(0, 0, 0, 720); sky.addColorStop(0, view.look.a); sky.addColorStop(1, view.look.b); g.fillStyle = sky; g.fillRect(0, 0, 960, 720); g.drawImage(src, (W - cw) / 2, (H - ch) / 2, cw, ch, 0, 0, 960, 720);
+    life.act(now, 0, true); r.shadowMap.needsUpdate = true; r.render(view.scene, view.cam); return c;
+  }
+  return { update, view, house, photo, talker: () => life?.talker() ?? -1, call: (names) => { if (life) { life.names = names; life.words = null; life.talk(); } }, act: (s, dt, snap) => { life?.act(s, dt, snap); life?.pace(dt); }, poke: (t, who) => life?.poke(t, who), pause: () => life?.pace(0), home: () => { if (was) pose(was); }, nudge(id, x, z, r) { const n = house.itemNode(id); if (n) { n.position.x = x; n.position.z = z; n.rotation.y = (r * Math.PI) / 180; view.dirty(true); } }, settled(items, floor) { was.items[floor] = JSON.parse(J(items)); }, THREE, FH, TANK };
 }

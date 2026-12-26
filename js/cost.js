@@ -53,7 +53,7 @@ export function lotFor(D, zone = zoneOf(D)) {
   const w = need - edge >= 0.6 && need - edge < 1 ? edge + 1 : need, area = w * d;
   return { w, d, front: zone.front, area, use: area / PING, side: w - edge > 0.995 }; // side：左邊能不能開窗
 }
-export const landCost = (D, area) => { const own = area.id === D.area, use = lotFor(D, own ? zoneOf(D) : A.zones.find((z) => z.id === (D.kept?.[area.id]?.zone || area.zones[0]))).use; return { use, v: use * area.mid }; };
+export const landCost = (D, area) => { const own = area.id === D.area, use = lotFor(D, own ? zoneOf(D) : A.zones.find((z) => z.id === (D.kept?.[area.id]?.zone || area.zones[0]))).use; return { use, v: use * ((own ? D.landPrice : D.kept?.[area.id]?.price) ?? area.mid) }; };
 
 function stuffOf(D, floor) { // 家具家電，含廚具和浴缸
   return D.later.includes(floor) ? 0 : sum([...D.items[floor], ...fixedItems(floor, frame(D.size), D.racks)], (i) => ITEMS[i.t].p);
