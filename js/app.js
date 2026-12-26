@@ -1,15 +1,18 @@
 // 頁面總管：目前的設計、每一步的操作、存檔與復原，並把變化交給面板和 3D。
 import { frame, DEFAULT_ORDER, defaultItems } from './plan.js';
-import { compute, trims, areaOf } from './cost.js';
+import { compute, areaOf } from './cost.js';
 import { ITEMS } from './catalog.js';
 import { blocks, issues, snap, freeSpot } from './fit.js';
 import { clean, defaults, resize, setPool, setArea } from './design.js';
-import { STAGES, PANELS, val, wid, wan, tie, PINCH, stepsHTML, liftHTML, whoHTML, EDIT, saved, fitted, hint, summary, recount } from './panels.js';
-import { waterline } from './chart.js';
+import { STAGES, PANELS, val, wid, wan, tie, stepsHTML, liftHTML, whoHTML, EDIT, fitted, hint, summary } from './panels.js';
+import { nightAt } from './sky.js';
+import { Day, hhmm } from './day.js';
+import { DAYS, POKE, isTitle, titleFor, vitals } from './script.js';
 
-const $ = (id) => document.getElementById(id), J = JSON.stringify, KEY = 'taichung-house-v1', TOLD = 'taichung-house-told';
+const $ = (id) => document.getElementById(id), J = JSON.stringify, KEY = 'taichung-house-v1';
 const app = $('app'), viewEl = $('view'), panel = $('panel'), side = panel.parentElement;
-const ui = { stage: 'dream', focus: null, last: null, sel: null, bad: {}, cut: true, night: null, k: 0.5, group: '客廳', playing: false, undo: false, redo: false };
+const ui = { stage: 'dream', focus: null, last: null, sel: null, bad: {}, cut: true, night: null, k: 0.5, hour: 7.5, now: null, today: null, vital: null, group: '客廳', playing: false, undo: false, redo: false };
+ui.day = { kind: 'normal', n: 0, t: 0, playing: false, speed: 1, follow: true, over: null, had: [] }; // 過一天：哪一種日子、第幾天、播到第幾秒、鏡頭跟不跟、今天的結果、拿過的稱號
 let D = defaults(), C, scene = null, past = [], future = [], held = null, pull = null; // held：拖家具前的樣子；pull：正在拉的滑桿
 
 // ---------- 小工具 ----------
@@ -19,12 +22,13 @@ const chosen = () => (ui.focus == null || !ui.sel ? null : here().find((i) => i.
 const poolNow = () => ({ ...D.pool });
 const blocked = (f) => blocks(f, frame(D.size), D.racks, poolNow(), D.order[3] === f);
 const darkTheme = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; };
-const nightNow = () => ui.night ?? (ui.stage === 'live' || darkTheme());
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches; // 系統設定成少一點動畫
+const nightNow = () => (ui.stage === 'live' ? nightAt(ui.hour) && !(DAYS[ui.day.kind].storm && ui.hour < 18) : ui.night ?? darkTheme());
 const canCut = () => ui.focus == null && ui.stage !== 'land' && ui.stage !== 'build';
 
 function sceneState() {
   const items = {}; for (const f of Object.keys(D.items)) items[f] = D.later.includes(f) ? [] : D.items[f];
-  return { stage: ui.stage, focus: ui.focus, size: D.size, order: D.order, style: D.style, racks: D.racks, pool: poolNow(), lot: { w: C.lot.w, d: C.lot.d, front: C.lot.front }, side: C.lot.side, later: [...D.later], items, cut: ui.stage === 'build' ? false : ui.cut || ui.focus != null, night: nightNow() ? 1 : 0, k: ui.k, sel: ui.sel };
+  return { stage: ui.stage, focus: ui.focus, size: D.size, order: D.order, style: D.style, racks: D.racks, pool: poolNow(), lot: { w: C.lot.w, d: C.lot.d, front: C.lot.front }, side: C.lot.side, later: [...D.later], items, cut: ui.stage === 'build' ? false : ui.stage === 'live' || ui.cut || ui.focus != null, night: nightNow() ? 1 : 0, k: ui.k, sel: ui.sel, ...(ui.stage === 'live' ? { hour: ui.hour, storm: !!DAYS[ui.day.kind].storm, follow: ui.day.follow, day: ui.today, now: ui.now } : {}) };
 }
 
 // ---------- 畫面 ----------
@@ -33,17 +37,11 @@ function refresh() {
   for (const e of document.querySelectorAll('[data-out]')) { const t = tie(val(e.dataset.out, D, C, ui)); if (e.textContent !== t) e.textContent = t; }
   for (const e of document.querySelectorAll('[data-w]')) e.style.width = wid(e.dataset.w, D, C, ui) + '%';
   for (const e of panel.querySelectorAll('input[type=range]')) { e.style.setProperty('--p', ((e.value - e.min) / (e.max - e.min)) * 100 + '%'); if (e.dataset.k) e.setAttribute('aria-valuetext', val(e.dataset.k, D, C, ui)); }
-  const pb = $('play'); if (pb) pb.textContent = ui.playing ? '停在這裡' : ui.k >= 0.99 ? '從頭播放' : '播放施工過程';
-  paintWater(); tellTotal();
+  const pb = $('play'); if (pb) pb.textContent = ui.playing ? '停在這裡' : ui.k >= 0.99 ? '再蓋一次' : '開始蓋';
+  tellTotal();
 }
 let spoken = null, speaking = 0; // 給讀螢幕軟體：停手以後只唸一句最重要的數字
-function tellTotal() { const t = `總花費 ${wan(C.total)}，${C.save.month ? `每月要存 ${wan(C.save.month)}` : '現在的存款就夠'}`; clearTimeout(speaking); if (spoken == null) spoken = t; if (t !== spoken) speaking = setTimeout(() => { $('said').textContent = spoken = t; }, 700); }
-function paintWater() { // 存款水位圖
-  const box = $('water'); if (!box?.clientWidth) return; const S = C.save, when = (t) => (t < 1 ? '現在' : `${Math.floor(t / 12) ? `${Math.floor(t / 12)} 年` : ''}${t % 12 ? `${Math.floor(t / 12) ? '又 ' : ''}${t % 12} 個月` : ''}後`), marks = [{ t: S.t0, name: '買地' }, { t: S.end, name: '入住' }], p = S.pinch && marks.find((m) => Math.abs(m.t - S.pinch.t) <= 2);
-  if (p) { const d = S.pinch.t - p.t; p.name += d < 0 ? '前，最緊' : d ? '後，最緊' : '，最緊'; p.t = S.pinch.t; p.hot = true; } else if (S.pinch) marks.push({ t: S.pinch.t, name: '最緊', hot: true }); marks.sort((a, b) => a.t - b.t);
-  const before = S.line.filter((x) => x.t < S.t0).reduce((a, b) => (b.v > a.v ? b : a), S.line[0]), text = `買地前會存到 ${wan(before.v)}，${S.pinch ? `${PINCH[S.pinch.id]}用完` : `入住後還剩 ${wan(S.line.at(-1).v)}`}`;
-  waterline(box, { line: S.line, marks, axis: (v) => (!v ? '0' : v >= 10000 ? `${v / 10000} 億` : `${v.toLocaleString('en-US')} 萬`), tip: { label: `存款水位圖。${text}`, idle: `${text}。在圖上移動可以看每個月`, at: (x) => `${when(x.t)}，存款剩 ${wan(Math.max(0, x.v))}` } });
-}
+function tellTotal() { const t = `模擬花費 ${wan(C.total)}`; clearTimeout(speaking); if (spoken == null) spoken = t; if (t !== spoken) speaking = setTimeout(() => { $('said').textContent = spoken = t; }, 700); }
 function check() { ui.bad = ui.focus == null ? {} : issues(here(), blocked(keyOf(ui.focus)), frame(D.size)); }
 function paintSel() {
   const i = chosen(), bar = $('edit'), on = ui.stage === 'furnish' && !!i; bar.hidden = !on; if (on) bar.querySelector('.who').innerHTML = whoHTML(i, ui.bad[i.id]); // 只換名字，按住的按鈕才不會被換掉
@@ -53,32 +51,37 @@ function paintSel() {
 // 重畫以後把鍵盤焦點放回去；原本的按鈕不見了就找最接近的
 function focusOn(id) {
   const ok = (e) => e && !e.disabled && e.getClientRects().length, twin = /^(up|down)-/.test(id) ? $(id.replace(/^(up|down)/, (m) => (m === 'up' ? 'down' : 'up'))) : null;
-  ([$(id), twin, id.startsWith('trim-') && $('undo')].find(ok) || panel.querySelector('h2'))?.focus({ preventScroll: true });
+  ([$(id), twin].find(ok) || panel.querySelector('h2'))?.focus({ preventScroll: true });
 }
 function draw({ top = false } = {}) {
-  const keep = document.activeElement?.id, open = [...panel.querySelectorAll('details[open]')].map((e) => e.id);
-  C = compute(D); ui.undo = past.length > 0; ui.redo = future.length > 0; check(); if (ui.sel && !chosen()) ui.sel = null;
+  const keep = document.activeElement?.id, y0 = top ? null : $('trip')?.getBoundingClientRect().top;
+  C = compute(D); if (ui.stage === 'live') schedule(); ui.undo = past.length > 0; ui.redo = future.length > 0; check(); if (ui.sel && !chosen()) ui.sel = null;
   app.dataset.stage = ui.stage; $('steps').innerHTML = stepsHTML(ui.stage); panel.innerHTML = tie(PANELS[ui.stage](D, C, ui));
-  const lift = $('lift'); lift.hidden = ui.stage === 'land' || ui.stage === 'build'; lift.innerHTML = liftHTML(D, ui); lift.classList.toggle('mini', ui.focus != null);
-  for (const id of open) if (id && $(id)) $(id).open = true;
-  viewEl.classList.toggle('dark', nightNow()); $('t-night').setAttribute('aria-pressed', nightNow()); $('t-cut').setAttribute('aria-pressed', !ui.cut); $('t-cut').hidden = !canCut(); $('t-all').hidden = ui.focus == null;
+  const lift = $('lift'); lift.hidden = ui.stage === 'land' || ui.stage === 'build'; lift.innerHTML = liftHTML(D, ui); lift.classList.toggle('mini', ui.focus != null || ui.stage === 'live');
+  viewEl.classList.toggle('dark', nightNow()); $('t-night').setAttribute('aria-pressed', nightNow()); $('t-night').hidden = ui.stage === 'live'; $('t-cut').setAttribute('aria-pressed', !ui.cut); $('t-cut').hidden = !canCut() || ui.stage === 'live'; $('t-follow').hidden = ui.stage !== 'live'; $('t-follow').textContent = ui.day.follow ? '看整棟' : '跟著走'; $('t-all').hidden = ui.focus == null;
   tell(hint(ui, D)); refresh(); if (top) { side.scrollTop = 0; $('steps').querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }
-  if (scene) { inset(); scene.update(sceneState()); } paintSel();
-  if (keep && document.activeElement?.id !== keep) focusOn(keep);
+  if (scene) { inset(); scene.update(sceneState()); } paintSel(); if (ui.stage === 'live') { painted = -1; mark24(); if (ui.day.playing) run(); }
+  if (y0 != null && side.scrollTop > 0 && $('trip')) side.scrollTop += $('trip').getBoundingClientRect().top - y0; // 上面多出或少掉一張卡片時，手指下的東西不要跳走
+  if (keep && document.activeElement?.id !== keep) focusOn(keep); spare();
 }
 let fading = 0; // 操作提示：換步驟時出現，幾秒後或碰到畫面就收起來
 function tell(t) { const h = $('hint'); if (h.textContent === t && fading) return; h.textContent = t; h.classList.remove('gone'); clearTimeout(fading); fading = setTimeout(() => h.classList.add('gone'), 8000); }
 function inset() {
   if (!scene) return; const lift = $('lift'), tools = $('tools'), w = viewEl.clientWidth, h = viewEl.clientHeight, slim = w < 560;
-  $('hint').style.bottom = `${h - tools.offsetTop + 8}px`; // 工具按鈕排成兩行時，提示跟著往上
+  const hs = $('hint').style, room = tools.offsetLeft - lift.offsetLeft - lift.offsetWidth - 12, row = ui.stage === 'live' && ui.day.follow && slim && room > 80; // 工具按鈕排成兩行時，提示跟著往上；窄畫面跟著人走的時候，放在按鈕左邊才不會蓋到他
+  hs.bottom = `${h - tools.offsetTop + (row ? 8 - tools.offsetHeight : 8)}px`; hs.right = row ? `${w - tools.offsetLeft + 6}px` : ''; hs.maxWidth = row ? `${room}px` : '';
   scene.view.inset = { l: lift.hidden ? 14 : lift.offsetWidth + (slim ? 14 : 28), r: slim ? 10 : 24, t: slim || h < 460 ? 62 : 48, b: ui.focus == null ? 14 : slim ? 60 : 40 }; // 單層時底下留給操作列
 }
 
+// 面板往下捲、播放鍵看不到的時候，畫面上補一顆
+const spare = () => { const r = $('live-go')?.getBoundingClientRect(), off = ui.stage !== 'live' || !r || r.bottom > side.getBoundingClientRect().top + $('steps').offsetHeight; if ($('t-go').hidden !== off) { $('t-go').hidden = off; inset(); } };
+side.addEventListener('scroll', spare, { passive: true });
+
 // ---------- 一句話的訊息 ----------
 let hush = 0; const told = new Set(); // 浮在底部，說剛才做了什麼；back 是復原按鈕的字，keep 的要自己關，stay 的碰到下一個修改也不收，once 整次只說一遍
-function toast(text, { back = '', keep = false, stay = false, once = false, seen = '' } = {}) {
+function toast(text, { back = '', keep = false, stay = false, once = false } = {}) {
   if (once && told.has(text)) return; told.add(text); const box = $('toast'), inside = box.contains(document.activeElement); box.dataset.stay = stay ? 1 : '';
-  box.innerHTML = `<div><p>${tie(text)}</p>${back ? `<button data-do="undo">${back}</button>` : ''}${keep ? `<button data-do="hush" data-v="${seen}">知道了</button>` : ''}</div>`; clearTimeout(hush); if (!keep) hush = setTimeout(quiet, back ? 9000 : 6000); if (inside) focusOn('undo');
+  box.innerHTML = `<div><p>${tie(text)}</p>${back ? `<button data-do="undo">${back}</button>` : ''}${keep ? `<button data-do="hush">知道了</button>` : ''}</div>`; clearTimeout(hush); if (!keep) hush = setTimeout(quiet, back ? 9000 : 6000); if (inside) focusOn('undo');
 }
 function quiet(now) { const box = $('toast'); clearTimeout(hush); if (now !== true && box.matches(':hover,:focus-within')) { hush = setTimeout(quiet, 2000); return; } if (box.contains(document.activeElement)) focusOn('undo'); box.replaceChildren(); box.dataset.stay = ''; }
 
@@ -132,13 +135,12 @@ function arrive(s) { // 雲端的版本到了
   if (news) { // 別台裝置存了新的：以雲端為準，這台改過的放進復原；連續換掉兩次，復原也要回到這台自己的那一份
     cloud.told = false; const again = D.at === cloud.over, own = mine || (again && cloud.own), keep = mine || !first; if (keep && !again) past.push(J(D)); future = []; mark = null; D = clean(s.data().state); D.at = cloud.base = at; cloud.over = keep ? at : -1; cloud.own = own; clearTimeout(cloud.timer); cloud.timer = 0; stash(); draw();
     if (own && first && cloud.blank) toast('讀到你存的設計，已經換過來了。剛才的修改是在預設的樣子上改的。', { back: '換回剛才改的', keep: true }); else if (own) toast('別台裝置存過新的設計，已經換成那一份。', { back: '換回剛才這份', keep: true }); else if (!first) toast('已換成別台裝置剛存的設計。', { back: '換回剛才這份' });
-    if (first && !own) retell(s); return say(own ? '已換成雲端存的設計，按復原可以換回來' : first ? '已載入上次的設計' : '已載入最新的設計');
+    return say(own ? '已換成雲端存的設計，按復原可以換回來' : first ? '已載入上次的設計' : '已載入最新的設計');
   }
   if (old) { cloud.look = true; if (!cloud.busy) soon(600); return; } // 比已知的還舊：不是別台存的新設計
   if (same) { cloud.base = at; stash(); } else if (!at) cloud.base = 0;
-  if (dirty()) { if (!cloud.busy) soon(600); } else if (first) { say(at ? '已載入上次的設計' : ''); if (at) retell(s); } else if (trouble) calm(at ? '已存檔，換裝置打開也在' : '');
+  if (dirty()) { if (!cloud.busy) soon(600); } else if (first) say(at ? '已載入上次的設計' : ''); else if (trouble) calm(at ? '已存檔，換裝置打開也在' : '');
 }
-function retell(s) { const t = recount(s.data().summary, C), id = `${atOf(s)}-${wan(C.total)}`; let last = ''; try { last = localStorage.getItem(TOLD); } catch { /* 沒關係 */ } if (t && last !== id) toast(t, { keep: true, seen: id }); } // 頁面更新後，舊存檔的數字變了：說一次為什麼
 function settle() { if (!cloud.wait || !cloud.doc || held || pull || cloud.busy) return; cloud.wait = false; within(cloud.doc.get(), 15000).then((s) => (s.metadata.fromCache ? Promise.reject() : s)).then(arrive, () => { cloud.wait = true; setTimeout(settle, backoff(2)); }); } // 放手以後，補看剛才先擱著的雲端版本
 function listen(n = 0) {
   const late = setTimeout(() => { if (!D.at) worry('還沒讀到你存的設計，現在看到的是預設的樣子。連上以後會自動換過來。'); else if (dirty()) worry(`雲端還沒回應，${meanwhile()}`); else say('雲端還沒回應，先用這台裝置記住的設計', true); }, 10000);
@@ -153,12 +155,50 @@ async function connect() {
 
 // ---------- 移動到某一步、某一層 ----------
 function go(stage) {
-  if (!PANELS[stage]) return; const was = ui.stage; ui.stage = stage; ui.playing = false; ui.sel = null;
+  if (!PANELS[stage]) return; const was = ui.stage; ui.stage = stage; ui.playing = false; ui.sel = null; if (stage !== 'live') ui.day.playing = false; else if (was !== 'live') { ui.focus = null; if (ui.day.over || (ui.today && ui.day.t >= ui.today.total - 0.05)) nextDay(); ui.day.playing = !still(); if (still()) ui.day.follow = false; } // 走進「入住」就開始過；系統設定少一點動畫的話，等按了再開始
   if (stage === 'furnish') { ui.focus = ui.focus ?? ui.last ?? [4, 3, 2, 1].find((i) => !D.later.includes(keyOf(i))) ?? 0; ui.group = val('group', D, C, ui); } else if (stage !== 'fit' || was !== 'furnish') ui.focus = null;
-  draw({ top: true });
+  draw({ top: true }); if (stage === 'build' && was !== 'build' && scene && !still()) { ui.k = 0; play(); } // 走進工地就自己蓋起來
 }
 function setFloor(i) { ui.focus = ui.last = i; ui.sel = null; ui.group = val('group', D, C, ui); draw(); } // 再按一次同一層不會跳走，回整棟按「全」
 function select(id) { ui.sel = id; paintSel(); }
+
+// ---------- 住進去過一天 ----------
+// 住過幾天、拿過哪些稱號只記在這台裝置，和你的設計分開存；過一天不會改到設計
+const DAYS_KEY = 'taichung-house-days', days = { n: 0, had: [], cat: false, last: {}, kind: 'normal' };
+try { const d = JSON.parse(localStorage.getItem(DAYS_KEY)) || {}; Object.assign(days, { n: Math.min(9999, Math.max(0, Math.floor(+d.n) || 0)), had: [].concat(d.had || []).filter(isTitle), cat: !!d.cat, last: d.last && typeof d.last === 'object' ? d.last : {}, kind: Object.hasOwn(DAYS, d.kind) ? d.kind : 'normal' }); } catch { /* 沒有紀錄 */ }
+Object.assign(ui.day, { n: days.n, had: days.had, kind: days.kind });
+const keepDays = () => { days.kind = ui.day.kind; try { localStorage.setItem(DAYS_KEY, J(days)); } catch { /* 不能記也能玩 */ } };
+let planned = '', beat = 0, beatAt = 0, settleUntil = 0, painted = -1, wrote = 0, pokes = 0;
+function schedule() { // 設計或日子換了就重排行程，停在同一個時刻
+  const { day } = ui, { kind, n } = day, cat = day.cat ?? newCat(), key = J([D.size, D.order, D.items, D.later, D.racks, D.pool, D.area, D.zone, kind, n, cat]);
+  if (key !== planned) { const same = ui.today && ui.today.kind === kind && ui.today.n === n, h = same ? ui.today.hour(day.t) : 0; ui.today = new Day(JSON.parse(J(D)), C, n, DAYS[kind].run, { kind, cat, storm: !!DAYS[kind].storm }); planned = key; if (same) day.t = day.t < 0.1 ? 0 : ui.today.when(h); else day.t = Math.min(day.t, ui.today.total); if (day.over) day.over = null; }
+  look();
+}
+function look() { const s = ui.now = ui.today.at(ui.day.t); ui.hour = s.hour; ui.vital = vitals(ui.today, s); return s; }
+function run() { if (!beat) { beatAt = performance.now(); beat = requestAnimationFrame(step); } }
+function linger(ms) { if (ui.stage === 'live' && ui.today) { settleUntil = performance.now() + ms; run(); } } // 停著的時候轉了鏡頭：再算一下子，擋到人的家具才會蹲下去
+function step(t) {
+  beat = 0; if (ui.stage !== 'live' || !ui.today) return; const { day } = ui, dt = Math.min(0.1, Math.max(0, (t - beatAt) / 1000)); beatAt = t;
+  if (day.playing && pull?.t.id !== 'hour' && (scene || viewEl.classList.contains('flat'))) day.t = Math.min(ui.today.total, day.t + dt * day.speed);
+  const s = look(); scene?.act(s, Math.max(dt, 0.001)); if (t - wrote > 90 || s.n !== painted) { wrote = t; mark24(); }
+  if (day.playing && day.t >= ui.today.total && pull?.t.id !== 'hour') return bedtime(); if (day.playing || t < settleUntil) beat = requestAnimationFrame(step); else { mark24(); scene?.pause(); }
+}
+function mark24() { // 只換會變的字，播放的時候面板不重畫
+  const { day, now: s } = ui, dark = nightNow(); viewEl.classList.toggle('dark', dark); for (const e of document.querySelectorAll('[data-out]')) { const t = tie(val(e.dataset.out, D, C, ui)); if (e.textContent !== t) e.textContent = t; }
+  const bar = $('hour'); if (bar) { if (pull?.t !== bar) bar.value = ui.hour; $('trip').style.setProperty('--x', (ui.hour - ui.today.start) / (ui.today.end - ui.today.start)); if (!(day.playing && document.activeElement === bar && s.n === painted && performance.now() > settleUntil)) bar.setAttribute('aria-valuetext', val('when', D, C, ui)); } // 播放時焦點停在滑桿上，換一件事才唸，不然會唸個不停
+  for (const b of document.querySelectorAll('#lift [data-do=visit]')) b.setAttribute('aria-current', +b.dataset.v === (s.riding ? Math.round(s.lift) : s.f) ? 'location' : 'false');
+  if (s.n === painted) return; painted = s.n; $('plan')?.querySelectorAll('button').forEach((b, i) => { b.className = i < s.n ? 'past' : ''; b.setAttribute('aria-current', i === s.n ? 'step' : 'false'); });
+  const t = `${hhmm(s.ev.h)} ${s.ev.name}。${day.playing && day.speed > 1 ? '' : s.ev.say.join('')}`; if (!day.over && $('said').textContent !== t) $('said').textContent = t; // 給讀螢幕軟體：幾點、在做什麼、說了什麼
+}
+function seek(e) { if (!e) return; const { day } = ui; day.t = day.playing ? Math.max(e.go, e.t - 0.6) : e.t + Math.min(1.6, (e.t1 - e.t) * 0.4); settleUntil = performance.now() + 1500; if (day.over) { day.over = null; return draw(), run(); } run(); }
+function visit(i) { const { today: T, day } = ui, list = T.events.filter((e) => e.level === i); if (!list.length) { const t = `今天不去${i === 5 ? '屋頂' : ` ${i + 1} 樓`}。`; if (!scene) return toast(t); $('said').textContent = t; return scene.poke(t); } if (!day.follow) { day.follow = true; draw(); } seek(list.find((e) => e.t > day.t + 0.7) || list[0]); } // 按樓層：跳到下一次在那一層的時候
+function bedtime() { // 一天過完：發稱號
+  const { day, today: T } = ui, v = T.tally(T.total), title = day.won?.key === planned ? day.won.title : titleFor(T, day.kind, days.had); day.won = { key: planned, title }; day.playing = false; // 同一天倒回去再看一次，稱號不會變
+  day.over = { title, v, was: days.last[day.kind]?.floors, next: ['storm', 'lazy', 'normal'].find((k) => k !== day.kind && !days.last[k]) }; days.n = day.n + 1; if (!days.had.includes(title)) days.had = ui.day.had = [...days.had, title]; days.last[day.kind] = { floors: v.floors }; if (T.cat === 1) days.cat = true; keepDays(); $('said').textContent = `一天過完了，今天的稱號：${title}`; draw(); scene?.pause();
+  const c = panel.querySelector('.card'), y = (e, k) => e.getBoundingClientRect()[k] - side.getBoundingClientRect().top + side.scrollTop; side.scrollTo({ top: Math.max(0, Math.min(y(c, 'top') - $('steps').offsetHeight - 8, y(c.querySelector('.row'), 'bottom') + 12 - side.clientHeight)), behavior: still() ? 'auto' : 'smooth' }); // 稱號和按鈕都要看得到
+}
+function newCat() { return (ui.day.cat = days.cat ? 2 : ui.day.n > 0 && ui.day.kind !== 'lazy' ? 1 : 0); } // 第二天起，機櫃上會多一隻貓。1：今天第一次見面
+function nextDay() { Object.assign(ui.day, { n: days.n, t: 0, over: null, playing: false }); newCat(); }
 
 // ---------- 家具 ----------
 function edit(fn, tag) { const i = chosen(); if (!i) return; change(() => { fn(i, D.items[keyOf(ui.focus)]); }, tag && `${tag}:${i.id}`); }
@@ -175,17 +215,18 @@ function nudgeBy(sx, sy, step) { // 依照目前視角，把「往右、往上�
 // ---------- 按鈕 ----------
 const WAY = { left: [-1, 0], right: [1, 0], up: [0, 1], down: [0, -1] };
 const ACTS = {
-  go, undo, redo,
+  undo, redo, go: (v, b) => { const at = b?.dataset.at, i = D.order.indexOf(at); if (i >= 0) ui.focus = i + 1; go(v); if (at && i < 0) $(at)?.closest('section').scrollIntoView({ block: 'start' }); }, // at：直接帶到那一層樓，或那一個選項
   floor: (v) => (v === 'all' ? ((ui.focus = null), (ui.sel = null), draw()) : setFloor(+v)),
-  see: (v) => { const [stage, id] = v.split(':'); go(stage); const e = $(id), one = e?.closest('.range,.todo li'); (one || e?.closest('section'))?.scrollIntoView({ block: one ? 'center' : 'start' }); e?.focus({ preventScroll: true }); }, // 直接帶到面板裡的某一段
-  look: (v) => { ui.stage = 'furnish'; setFloor(+v); side.scrollTop = 0; },
   cut: () => { ui.cut = !ui.cut; draw(); }, night: () => { ui.night = !nightNow(); draw(); },
-  spin: (v) => scene?.view.spin(+v), zoom: (v) => scene?.view.zoom(+v),
+  live: () => { const d = ui.day; if (d.over || (!d.playing && ui.today && d.t >= ui.today.total - 0.05)) { nextDay(); d.playing = true; return draw(); } d.playing = !d.playing; mark24(); if (d.playing) run(); else scene?.pause(); }, kind: (v) => { if (v === ui.day.kind && !ui.day.over) return; ui.day.kind = v; nextDay(); ui.day.playing = true; keepDays(); draw(); },
+  jump: (v) => { const { t } = ui.day, E = ui.today.events, i = ui.today.now(t); seek(v > 0 ? E[Math.min(E.length - 1, i + 1)] : t - E[i].t > 2.5 ? E[i] : E[Math.max(0, i - 1)]); }, event: (v) => seek(ui.today.events[+v]), visit: (v) => visit(+v),
+  pace: () => { ui.day.speed = { 1: 2, 2: 4, 4: 1 }[ui.day.speed]; mark24(); }, follow: () => { ui.day.follow = !ui.day.follow; draw(); },
+  spin: (v) => { scene?.view.spin(+v); linger(1200); }, zoom: (v) => { scene?.view.zoom(+v); linger(1000); },
   size: (v) => change(() => toSize(v)), grade: (v) => change(() => { D.grade = v; }),
   up: (v) => swap(+v, +v + 1), down: (v) => swap(+v, +v - 1),
   later: (v) => { const [f, on] = v.split(':'), was = C.total; if (change(() => { D.later = DEFAULT_ORDER.filter((k) => (k === f ? +on : D.later.includes(k))); }) && ui.stage === 'furnish') toast(fitted(f, was, C), { back: '復原' }); }, // 家具那一步看不到總價，所以說一聲
-  trim: (v) => { const t = trims(D).find((x) => x.id === v), gain = t && saved(D, C, t); if (t && change(() => t.apply(D))) toast(`已套用，${gain.says}`, { back: '復原' }); },
-  hush: (v) => { if (v) try { localStorage.setItem(TOLD, v); } catch { /* 下次再說一遍 */ } quiet(true); },
+  fill: () => { const was = C.total; if (change(() => { D.later = []; })) toast(`每一層都裝好了，模擬花費從 ${wan(was)}變成 ${wan(C.total)}。`, { back: '復原' }); },
+  hush: () => quiet(true),
   pick: (v) => select(v === ui.sel ? null : v), none: () => { const id = ui.sel; select(null); if (id) focusOn(`it-${id}`); }, add: (t) => add(t), group: (v) => { ui.group = v; draw(); },
   nudge: (v) => nudgeBy(...WAY[v], 0.1), rot: () => edit((i) => { i.r = (i.r + 90) % 360; put(i, i.x, i.z); }),
   dup: () => { const i = chosen(); if (i) add(i.t, i); },
@@ -196,7 +237,7 @@ const ACTS = {
     if (!first) { const text = b.textContent; b.dataset.sure = now; b.textContent = $('said').textContent = '再按一次就全部清掉'; b.classList.add('sure'); setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = text; b.classList.remove('sure'); } }, 6000); return; }
     if (change(() => { const at = D.at; D = defaults(); D.at = at; })) toast('已清掉修改，回到最初的設計', { back: '復原' }); else { draw(); toast('現在就是最初的設計'); }
   },
-  fitpool: (v) => change(() => { D.pool.len = +v; }), play, shot, copy,
+  play, shot, copy,
 };
 // 換大小再換回來，中間沒動過家具，就照原本的擺法放回去，不會愈換愈歪
 let shelf = { after: '', by: {} }; const layout = () => J([D.items, D.order, D.racks, D.pool.kind]);
@@ -210,12 +251,12 @@ function play() {
 }
 let files = null;
 async function shot() {
-  try { const blob = await scene.view.shot(nightNow() ? '#06363e' : '#8fded6'); await files.save({ filename: '我未來的房子.png', data: blob }); }
+  try { const blob = await scene.view.shot(); await files.save({ filename: '我未來的房子.png', data: blob }); }
   catch (e) { if (['unavailable', 'host_unavailable', 'not_granted', 'capability_disabled'].includes(e?.code)) { $('t-shot').hidden = true; toast('這裡不能存圖，請改用截圖'); } }
 }
 async function copy() {
-  const text = summary(D, compute(D)), box = $('plain');
-  try { await navigator.clipboard.writeText(text); toast('設計摘要已複製'); } catch { if (box) { box.hidden = false; box.value = text; box.focus(); box.select(); } toast('這裡不能自動複製，文字已選好，可以自己複製'); }
+  const text = summary(D, compute(D), ui.day.over?.title), box = $('plain');
+  try { await navigator.clipboard.writeText(text); toast('房子介紹已複製'); } catch { if (box) { box.hidden = false; box.value = text; box.focus(); box.select(); } toast('這裡不能自動複製，文字已選好，可以自己複製'); }
 }
 
 document.addEventListener('click', (e) => { const b = e.target.closest?.('[data-do]'); if (!b || b.disabled) return; if (b.dataset.do === 'nudge' && hold.ran) { hold.ran = false; return; } ACTS[b.dataset.do]?.(b.dataset.v, b); });
@@ -227,28 +268,29 @@ for (const n of ['pointerup', 'pointercancel']) window.addEventListener(n, letGo
 // 滑桿：拉的時候只更新數字，放開才算一次修改；捲動頁面時不小心碰到就還原
 const setPath = (path, v) => { const p = path.split('.'), last = p.pop(); let o = D; for (const k of p) o = o[k]; o[last] = v; };
 const isRange = (t) => t?.type === 'range' && !!t.dataset?.set;
-document.addEventListener('pointerdown', (e) => { if (isRange(e.target)) pull = { t: e.target, v0: e.target.value, k: ui.k, before: J(D) }; }, true);
+document.addEventListener('pointerdown', (e) => { if (isRange(e.target)) pull = { t: e.target, v0: e.target.value, k: ui.k, at: ui.day.t, before: J(D) }; }, true);
 document.addEventListener('input', (e) => {
   const t = e.target; if (!isRange(t)) return; const path = t.dataset.set;
   if (path === 'ui.k') { ui.playing = false; ui.k = t.value / 100; refresh(); scene?.update(sceneState()); return; }
+  if (path === 'ui.hour') { ui.day.t = ui.today.when(+t.value); if (ui.day.over && !pull) { ui.day.over = null; draw(); } settleUntil = performance.now() + 1300; run(); return; }
   pull ??= { t, before: J(D) }; setPath(path, +t.value); refresh(); if (path.startsWith('pool')) scene?.update(sceneState());
 });
 document.addEventListener('pointercancel', (e) => {
   const p = pull; if (!p || p.t !== e.target) return; pull = null; if (p.v0 != null) p.t.value = p.v0;
-  if (p.t.dataset.set === 'ui.k') ui.k = p.k; else D = JSON.parse(p.before); refresh(); scene?.update(sceneState()); settle();
+  if (p.t.dataset.set === 'ui.k') ui.k = p.k; else if (p.t.dataset.set === 'ui.hour') { ui.day.t = p.at; draw(); } else D = JSON.parse(p.before); refresh(); scene?.update(sceneState()); settle();
 }, true);
-function release() { const p = pull; if (!p) return; pull = null; if (p.before !== J(D)) { commit(p.before, p.t.dataset.set); draw(); } settle(); }
+function release() { const p = pull; if (!p) return; pull = null; if (p.t.id === 'hour' && ui.day.over && ui.day.t < ui.today.total - 0.05) { ui.day.over = null; draw(); } if (p.before !== J(D)) { commit(p.before, p.t.dataset.set); draw(); } settle(); }
 for (const n of ['pointerup', 'keyup']) document.addEventListener(n, () => { if (pull) setTimeout(release); }, true); // 拉出去又拉回原位時，瀏覽器不會送 change
 document.addEventListener('change', (e) => {
-  const t = e.target, path = t.dataset?.set; if (t.dataset?.done) return void change(() => { if (t.checked) D.done[t.dataset.done] = true; else delete D.done[t.dataset.done]; });
-  if (!path || path === 'ui.k') return; if (isRange(t)) { pull ??= { t, before: J(D) }; setPath(path, +t.value); return release(); }
+  const t = e.target, path = t.dataset?.set; if (!path || path.startsWith('ui.')) return; if (isRange(t)) { pull ??= { t, before: J(D) }; setPath(path, +t.value); return release(); }
   const was = areaOf(D), own = D.landPrice; change(() => { if (path === 'pool.kind') setPool(D, t.value); else if (path === 'area') setArea(D, t.value); else setPath(path, 'num' in t.dataset ? +t.value : t.value); });
-  if (path === 'area' && own != null) toast(`每坪換成${D.landPrice == null ? '這裡的中間行情' : '你之前在這裡填的'} ${wan(C.price)}。${was.name}的 ${wan(own)}會留著，換回去還在。`, { back: '復原' });
+  if (path === 'area' && own != null) toast(`一坪換成${D.landPrice == null ? '這裡的行情' : '你之前在這裡喊的'} ${wan(C.price)}。${was.name}那裡你喊的 ${wan(own)}會留著。`, { back: '復原' });
 });
 document.addEventListener('keydown', (e) => {
   if (held) { e.preventDefault(); return; } const typing = e.target.closest?.('input,textarea,select');
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !(typing && typing.type !== 'range' && typing.type !== 'checkbox' && typing.type !== 'radio')) { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
   if (e.key === 'Escape' && ui.focus != null && !chosen() && !held && (e.target === document.body || e.target.closest?.('#view'))) return ACTS.floor('all');
+  if (e.key === ' ' && ui.stage === 'live' && (e.target === document.body || e.target.closest?.('#view') && !e.target.closest('button'))) { e.preventDefault(); return ACTS.live(); } // 空白鍵：播放、暫停
   if (typing || ui.stage !== 'furnish' || !chosen() || e.metaKey || e.ctrlKey || e.altKey) return;
   if (!(e.target === document.body || e.target.closest('#view,#edit,[data-do=pick],[data-do=add]'))) return;
   const step = e.shiftKey ? 0.5 : 0.05, k = e.key.startsWith('Arrow') && WAY[e.key.slice(5).toLowerCase()];
@@ -257,8 +299,8 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- 3D ----------
 const hooks = {
-  touched: () => $('hint').classList.add('gone'), resized: inset,
-  floor: (i) => { if (ui.stage !== 'land' && ui.stage !== 'build') setFloor(i); }, leave: () => ACTS.floor('all'),
+  touched: (on) => { if (on) $('hint').classList.add('gone'); linger(on ? 15000 : 900); }, resized: inset,
+  floor: (i) => { if (ui.stage === 'live') visit(i); else if (ui.stage !== 'land' && ui.stage !== 'build') setFloor(i); }, poke: () => { scene.poke(POKE[pokes++ % POKE.length]); }, you: () => (ui.day.follow ? hooks.poke() : ACTS.follow()), leave: () => ACTS.floor('all'),
   lost: (on) => { viewEl.classList.toggle('ready', !on); $('waitmsg').textContent = on ? '3D 暫停了，正在恢復' : ''; },
   select: (id) => { if (id !== ui.sel) select(id); },
   dragStart: () => { held = J(D); },
@@ -267,20 +309,20 @@ const hooks = {
 };
 async function load3D() {
   try { const { createScene } = await import('./scene.js'); scene = createScene(viewEl, hooks); viewEl.classList.add('ready'); draw(); }
-  catch (e) { scene = null; console.warn('3D 沒有載入', e); viewEl.classList.add('flat'); $('waitmsg').textContent = '這台裝置現在畫不出 3D，步驟和試算照常能用'; }
+  catch (e) { scene = null; console.warn('3D 沒有載入', e); viewEl.classList.add('flat'); $('waitmsg').textContent = '這台裝置現在畫不出 3D，其他步驟照常能玩'; }
 }
 
 function start(data) {
   let local = null; try { local = JSON.parse(localStorage.getItem(KEY)); } catch { /* 沒有存檔 */ } const from = data?.D ? { ...data.D, base: data.base, sent: data.sent } : local;
   if (from) { D = clean(from); cloud.base = Number(from.base) || 0; cloud.sent = [].concat(from.sent || []).map(Number).filter(Boolean); }
-  if (data?.ui && STAGES.some((s) => s.id === data.ui.stage)) Object.assign(ui, data.ui, { playing: false, sel: null });
-  $('edit').innerHTML = EDIT; draw(); load3D(); connect(); let wide = 0; new ResizeObserver(() => { if (panel.clientWidth !== wide) { wide = panel.clientWidth; paintWater(); } }).observe(panel);
+  if (data?.ui && STAGES.some((s) => s.id === data.ui.stage)) Object.assign(ui, data.ui, { playing: false, sel: null, day: { ...ui.day, ...data.ui.day } }); if (still()) ui.day.follow = false; Object.assign(ui.day, { had: days.had }); if (!DAYS[ui.day.kind]) ui.day.kind = 'normal';
+  $('edit').innerHTML = EDIT; draw(); load3D(); connect();
   new MutationObserver(() => draw()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => draw());
   window.addEventListener('online', () => { if (cloud.known && dirty()) soon(500); }); document.addEventListener('visibilitychange', () => { if (document.hidden && cloud.known && dirty()) push(); });
   Promise.resolve(window.claude?.use?.('downloads')).then((d) => { files = d || null; $('t-shot').hidden = !files; }, () => {});
 }
-const hot = window.claude?.hot; hot?.snapshot?.(() => ({ D: settledD(), ui, base: cloud.base, sent: cloud.sent })); if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
+const hot = window.claude?.hot; hot?.snapshot?.(() => ({ D: settledD(), ui: { ...ui, now: null, today: null, vital: null }, base: cloud.base, sent: cloud.sent })); if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
 
 // 字型晚一點載入：字型網站連不上時，頁面照樣先出來
 const font = document.createElement('link'); font.rel = 'stylesheet'; font.href = 'https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@500..900&display=swap'; document.head.append(font);

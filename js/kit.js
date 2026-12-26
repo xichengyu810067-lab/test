@@ -16,6 +16,17 @@ export const mats = {
   }),
 };
 
+// ---------- 每一層自己的光 ----------
+// 樓板擋得住光：過一天的時候（own = 1），一盞燈只照得到自己那一層。螢幕和燈泡也能一層一層調暗（storey）
+export const storey = { value: [1, 1, 1, 1, 1, 1] }, own = { value: 0 }; const RISE = 3.4;
+const LIGHT = 'getPointLightInfo( pointLight, geometryPosition, directLight );', LOOP = THREE.ShaderChunk.lights_fragment_begin.replace(LIGHT, `${LIGHT} { float up = dot( pointLight.position - geometryPosition, viewMatrix[ 1 ].xyz ), roof = step( 0.05, abs( pointLight.decay - 1.7 ) ); directLight.color *= mix( 1.0, step( - 0.45 - 9.0 * roof, up ) * step( up, 3.05 + 0.8 * roof ), own ); }`); // 屋頂的燈 decay 不是 1.7，往上不設限
+export function walled(m) { m.onBeforeCompile = (s) => { s.uniforms.own = own; s.fragmentShader = 'uniform float own;\n' + s.fragmentShader.replace('#include <lights_fragment_begin>', LOOP); }; m.customProgramCacheKey = () => 'walled'; return m; }
+walled(mats.matte); walled(mats.shiny);
+mats.glow.onBeforeCompile = (s) => {
+  s.uniforms.storey = storey; s.vertexShader = 'varying float vRise;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvRise = ( modelMatrix * vec4( transformed, 1.0 ) ).y;');
+  s.fragmentShader = 'varying float vRise;\nuniform float storey[ 6 ];\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb *= storey[ int( clamp( floor( vRise / ${RISE.toFixed(2)} ), 0.0, 5.0 ) ) ];`);
+};
+
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), C = new THREE.Color();
 
 // 一支「筆」：先畫很多小零件，最後 done() 合併成一組。
@@ -134,7 +145,7 @@ export function surface(kind, color, rough = 0.8) {
   PAINT[kind](g, 512, color, rng(kind.length * 977 + parseInt(String(color).replace('#', ''), 16)));
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  const m = new THREE.MeshStandardMaterial({ map: t, roughness: rough });
+  const m = walled(new THREE.MeshStandardMaterial({ map: t, roughness: rough }));
   m.userData.metres = METRES[kind];
   cache.set(key, m);
   return m;

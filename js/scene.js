@@ -4,22 +4,23 @@ import { House } from './house.js';
 import { View } from './view.js';
 import { STYLES } from './styles.js';
 import { roomsOf, FH, TANK } from './plan.js';
+import { Life } from './live.js';
 
 const POSE = {
-  dream: { az: -112, el: 13 }, land: { az: -128, el: 24 }, plan: { az: -110, el: 14 }, build: { az: -124, el: 13 }, fit: { az: -112, el: 13 }, furnish: { az: -114, el: 57 }, live: { az: -112, el: 11 }, solo: { az: -114, el: 55 }, roof: { az: -116, el: 46 },
+  dream: { az: -112, el: 13 }, land: { az: -128, el: 24 }, plan: { az: -110, el: 14 }, build: { az: -124, el: 13 }, fit: { az: -112, el: 13 }, furnish: { az: -114, el: 57 }, live: { az: -112, el: 11 }, follow: { az: -97, el: 10, near: 5.2 }, solo: { az: -114, el: 55 }, roof: { az: -116, el: 46 },
 };
 const J = JSON.stringify;
 
 export function createScene(el, hooks) {
-  const house = new House(), view = new View(el, house, hooks); let was = null, S;
+  const house = new House(), view = new View(el, house, hooks); let was = null, S, life = null;
   const geo = (st) => ({ size: st.size, order: st.order, racks: st.racks, pool: st.pool, lot: st.lot, side: st.side, items: st.items });
   const tags = () => {
     const f = house.focus, fr = house.fr; if (f != null) { const key = f === 5 ? 'pool' : house.order[f], y = house.floorY(f) + (f === 5 ? 0.4 : 1.25); return view.setLabels(house.stage === 'build' ? [] : roomsOf(key, house.pool, fr.key).filter((r) => view.w > 560 || !r[4]).map(([text, z, a, b]) => { const [x0, z0, x1, z1] = fr.zones[z]; return { text, at: [x0 + (x1 - x0) * a, y, z0 + (z1 - z0) * b] }; })); }
-    if ((house.stage === 'plan' || (view.w > 560 && ['dream', 'live'].includes(house.stage))) && house.cut && house.roof.pool) { const p = house.pipePath; return view.setLabels([{ text: view.w > 560 ? '機房廢熱送上泳池' : '廢熱暖池水', cls: 'hot', at: view.w > 560 ? p.tag : [p.tag[0], p.tag[1] - 2.6, p.tag[2]], when: () => !house.levels[4].side.left.full.visible }]); } // 左牆收起來才看得到管子，看不到就不標。窄畫面往下放，才不會蓋住泳池
+    if ((house.stage === 'plan' || (view.w > 560 && house.stage === 'dream')) && house.cut && house.roof.pool) { const p = house.pipePath; return view.setLabels([{ text: view.w > 560 ? '機房廢熱送上泳池' : '廢熱暖池水', cls: 'hot', at: view.w > 560 ? p.tag : [p.tag[0], p.tag[1] - 2.6, p.tag[2]], when: () => !house.levels[4].side.left.full.visible }]); } // 左牆收起來才看得到管子，看不到就不標。窄畫面往下放，才不會蓋住泳池
     view.setLabels([]);
   };
   const flat = { az: -99, el: 60, pad: 1.06 }; // 窄畫面看單層：讓長邊橫著放，圖才夠大
-  const pose = (st) => view.aim(st.focus != null && view.w < 560 ? flat : st.focus === 5 ? POSE.roof : st.focus != null ? (st.stage === 'furnish' ? POSE.furnish : POSE.solo) : { ...POSE[st.stage], az: st.cut ? POSE[st.stage].az : -150 }, was ? 950 : 0);
+  const pose = (st) => view.aim(st.stage === 'live' ? (st.follow ? POSE.follow : POSE.live) : st.focus != null && view.w < 560 ? flat : st.focus === 5 ? POSE.roof : st.focus != null ? (st.stage === 'furnish' ? POSE.furnish : POSE.solo) : { ...POSE[st.stage], az: st.cut ? POSE[st.stage].az : -150 }, was ? 950 : 0);
 
   function update(st) {
     const first = !was, chg = (k) => first || J(was[k]) !== J(st[k]); let shadow = false;
@@ -47,9 +48,13 @@ export function createScene(el, hooks) {
     }
     if (house.explode !== want && !whole) { const e0 = house.explode; view.tween(750, (q) => { house.explode = e0 + (want - e0) * q; house.settle(); }, () => { tags(); view.dirty(true); }); }
     view.edit = st.stage === 'furnish' && st.focus != null;
-    if (!house.sliding) house.show(); house.lights(view.k); if (first || chg('night')) view.setNight(st.night, first ? 0 : 900);
-    if (first || stage || focus || chg('size') || chg('cut') || (st.stage === 'land' && chg('lot'))) pose(st);
-    tags(); if (!st.sel) view.select(null); was = { ...st, items: JSON.parse(J(st.items)), order: [...st.order], pool: { ...st.pool } }; view.dirty(shadow || stage || focus || moved);
+    life ||= new Life(view, house); const live = st.stage === 'live'; if (live) { life.load(st.day); life.enter(); if (stage && !first) view.setHour(st.hour, 700, st.storm); } else life.leave();
+    if (!house.sliding) house.show(); house.lights(view.k); if (live) life.act(st.now, 0, true); else if (first || chg('night') || was.stage === 'live') view.setNight(st.night, first ? 0 : 900);
+    if (first || stage || focus || chg('size') || chg('cut') || chg('follow') || (st.stage === 'land' && chg('lot'))) pose(st);
+    tags(); if (!st.sel) view.select(null); const { day, now, ...flatSt } = st; was = { ...flatSt, items: JSON.parse(J(st.items)), order: [...st.order], pool: { ...st.pool } }; view.dirty(shadow || stage || focus || moved); if (!warm) warm = setTimeout(prepare, live ? 0 : 2500);
   }
-  return { update, view, house, nudge(id, x, z, r) { const n = house.itemNode(id); if (n) { n.position.x = x; n.position.z = z; n.rotation.y = (r * Math.PI) / 180; view.dirty(true); } }, settled(items, floor) { was.items[floor] = JSON.parse(J(items)); }, THREE, FH, TANK };
+  // 過一天的燈比較多，畫面程式先在背後編好，走進去才不會頓一下
+  let warm = 0; function prepare() { if (life.on) return; const set = [...house.levels, house.roof].flatMap((l) => [[l.lamp, true], [l.lamp2, false]]).concat([[life.lamp, true]]), was = set.map(([l]) => l.visible); set.forEach(([l, v]) => { l.visible = v; }); view.renderer.compile(view.scene, view.cam); set.forEach(([l], i) => { l.visible = was[i]; }); }
+  view.who = (ray) => { if (!life?.on || !life.me.root.visible) return false; const p = life.me.root.position.clone(); p.y += 0.8; if (ray.ray.distanceToPoint(p) > 0.75) return false; hooks.poke?.(); return true; };
+  return { update, view, house, act: (s, dt, snap) => { life?.act(s, dt, snap); life?.pace(dt); }, poke: (t) => life?.poke(t), pause: () => life?.pace(0), nudge(id, x, z, r) { const n = house.itemNode(id); if (n) { n.position.x = x; n.position.z = z; n.rotation.y = (r * Math.PI) / 180; view.dirty(true); } }, settled(items, floor) { was.items[floor] = JSON.parse(J(items)); }, THREE, FH, TANK };
 }

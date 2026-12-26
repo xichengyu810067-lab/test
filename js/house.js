@@ -191,9 +191,10 @@ function makeRoof(fr, S, pool, items) {
   p = new Pen(S); const wl = (c, ...n) => wall(p, { h: PH, t: 0.14, color: S.facade, y: top, ...c, skin: { n, color: S.facade, ends: c.axis === 'z' } }), sx = f + SHAFT, sash = { sill: 0.1, head: 2.4, kind: 'glass' };
   wl({ axis: 'x', at: nook, a: f - 0.07, b: w + 0.02 }, 0, 0, -1); wl({ axis: 'x', at: stair, a: f, b: w }, 0, 0, 1); wl({ axis: 'z', at: w - 0.05, a: nook, b: stair, open: [{ a: nook + 0.6, b: nook + 2.4, sill: 1, head: 2.3, kind: 'block' }] }, 1, 0, 0);
   wl({ axis: 'z', at: f, a: nook, b: stair, open: [{ a: nook + 0.08, b: nook + TOP.arrive, kind: 'door', color: S.louver, head: 2.2 }, { a: nook + 1, b: stair - 0.2, ...sash }] }, -1, 0, 0); p.box(w - f + 0.3, 0.16, stair - nook + 0.15, (f + w) / 2, top + PH, (nook + stair) / 2 - 0.075, S.facade);
-  wl({ axis: 'z', at: f, a: stair, b: lift, h: LH, open: [{ a: stair + 0.45, b: lift - 0.45, kind: 'door', color: '#c7d0cd', head: 2.2 }] }, -1, 0, 0); wl({ axis: 'z', at: sx, a: stair, b: lift, h: LH }, 1, 0, 0); wl({ axis: 'x', at: lift, a: f - 0.07, b: sx + 0.07, h: LH }, 0, 0, 1); wl({ axis: 'x', at: stair, a: f - 0.07, b: sx + 0.07, h: LH - PH, y: top + PH }, 0, 0, -1);
+  wl({ axis: 'z', at: f, a: stair, b: lift, h: LH, open: [{ a: stair + 0.45, b: lift - 0.45, kind: 'gap', head: 2.2 }] }, -1, 0, 0); wl({ axis: 'z', at: sx, a: stair, b: lift, h: LH }, 1, 0, 0); wl({ axis: 'x', at: lift, a: f - 0.07, b: sx + 0.07, h: LH }, 0, 0, 1); wl({ axis: 'x', at: stair, a: f - 0.07, b: sx + 0.07, h: LH - PH, y: top + PH }, 0, 0, -1);
   p.box(SHAFT + 0.34, 0.16, SHAFT + 0.34, f + SHAFT / 2, top + LH, (stair + lift) / 2, S.facade); p.box(0.7, 0.07, 1.5, f - 0.35, top + 2.42, (stair + lift) / 2, S.louver); p.box(0.1, 0.02, 1.1, f - 0.42, top + 2.4, (stair + lift) / 2, '#ffe7c2', { layer: 'glow' }); // 電梯門口的雨遮和燈
   p.box(w - sx, 1.0, lift - stair, (sx + w) / 2, top - 0.1, (stair + lift) / 2, S.facade); p.box(w - sx + 0.08, 0.08, lift - stair, (sx + w) / 2, top + 0.98, (stair + lift) / 2, S.metal); R.house = p.done(); // 管道間出口，只到腰高
+  p = new Pen(S); p.box(0.05, 2.2, lift - stair - 0.9, f, top, (stair + lift) / 2, '#c7d0cd'); p.box(0.14, 0.15, 0.04, f, top + 0.95, lift - 0.55, '#d8d8d4', { layer: 'shiny' }); R.leaf = p.done(); R.house.add(R.leaf); // 屋頂的電梯門：過一天的時候開著
   p = new Pen(S); for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { const x = f + 0.66 + i * 1.09, z = nook + 0.78 + j * 1.5; p.box(1.04, 0.04, 1.42, x, top + PH + 0.33, z, '#173a45', { layer: 'shiny', rx: 0.1 }); for (const s of [-1, 1]) { p.box(0.05, 0.24, 0.05, x + s * 0.44, top + PH + 0.15, z - 0.58, S.metal); p.box(0.05, 0.13, 0.05, x + s * 0.44, top + PH + 0.15, z + 0.58, S.metal); } for (let k = 1; k < 4; k++) p.box(0.01, 0.042, 1.4, x - 0.52 + k * 0.26, top + PH + 0.332, z, '#7fa5ad', { rx: 0.1 }); } R.solar = p.done();
   p = new Pen(S); shaft(p, fr, S, TANK + LH - 0.05, 0, TANK + 0.9); R.core = p.done(); p = new Pen(S); stairsTop(p, fr, S, 0, true); R.stair = p.done(); R.stair.position.y = -FH; R.stair.visible = false;
   R.fixed = new THREE.Group(); const at = (i) => { const g = spawn(i, S); g.position.y = top; R.fixed.add(g); }; if (wet) at({ t: 'pump', x: (f + w) / 2, z: lift + 0.75, r: 0 }); at({ t: 'outshower', x: w - 0.6, z: showerZ(fr), r: 270 });
@@ -213,6 +214,7 @@ function makeSite(fr, S, pool, lot0) { // lot0 = {w, d, front}：右邊貼近地
   const base = (a, b, c, e, h, col, top = 0) => { const p = new Pen(S); p.box(c - a, h, e - b, (a + c) / 2, top - h, (b + e) / 2, col); return p.done(); };
   const X0 = x0 - 5.5, X1 = x1 + 5.5; g.add(base(X0, z0 - 9, X1, z1 + 2.5, 0.7, '#cfd6cf', y - 0.22));
   const grass = surface('noise', '#86ad6d', 0.95), pave = surface('tile', S.id === 'tech' ? '#aeb8b6' : '#d8d2c5', 0.85), road = surface('noise', '#68757a', 0.95), walk = surface('tile', '#c7cdc9', 0.9);
+  const lane = new THREE.Group(); for (const [a, b] of [[X0 - 45, X0], [X1, X1 + 45]]) lane.add(base(a, z0 - 9, b, z0, 0.7, '#cfd6cf', y - 0.22), floorPatch([a, z0 - 2, b, z0], y - 0.17, walk), floorPatch([a, z0 - 9, b, z0 - 2], y - 0.2, road)); lane.visible = false; g.userData.lane = lane; g.add(lane); // 過一天的時候馬路往兩頭接長，垃圾車才有路可以走
   g.add(floorPatch([X0, z0, x0, z1 + 2.5], y - 0.2, grass), floorPatch([x1, z0, X1, z1 + 2.5], y - 0.2, grass), floorPatch([x0, z1, x1, z1 + 2.5], y - 0.2, grass), floorPatch([X0, z0 - 2, X1, z0], y - 0.17, walk), floorPatch([X0, z0 - 9, X1, z0 - 2], y - 0.2, road));
   const lot = new THREE.Group(); lot.add(floorPatch([x0, z0, x1, 0], y - 0.03, pave), floorPatch([x0, d, x1, z1], y - 0.03, surface('noise', '#8fb573', 0.95)), floorPatch([x0, 0, x1, d], y - 0.04, pave)); g.add(lot);
   let p = new Pen(S); for (let i = 0; i < 6; i++) p.box(1.5, 0.01, 0.12, X0 + 1.6 + i * 3.2, y - 0.2, z0 - 5.5, '#eef2ef'); p.box(X1 - X0, 0.12, 0.15, (X0 + X1) / 2, y - 0.2, z0 - 2.05, '#e3e8e5');
@@ -221,7 +223,7 @@ function makeSite(fr, S, pool, lot0) { // lot0 = {w, d, front}：右邊貼近地
   const yard = new THREE.Group(); p = new Pen(S); const wl = '#e9ece8'; p.box(0.12, 1.3, z1, x1 - 0.06, y, z1 / 2, wl); p.box(lotW, 1.3, 0.12, (x0 + x1) / 2, y, z1 - 0.06, wl);
   p.box(w - 0.4, 0.4, 0.5, w / 2, y, z1 - 0.6, S.pot); for (let i = 0; i < 12; i++) p.ball(0.24 + (i % 3) * 0.05, 0.4 + i * (w - 0.8) / 11, y + 0.52 + (i % 2) * 0.12, z1 - 0.6, i % 2 ? S.leaf : S.leaf2, { rough: 1, sy: 1.15 }); for (let k = -0.5; k > z0 + 0.3; k -= 0.62) p.box(1.1, 0.05, 0.42, fr.f + 0.9, y - 0.02, k, S.stone);
   const pl = -z0 - 1.4; p.box(0.4, 0.4, pl, w - 0.2, y, z0 + 0.5 + pl / 2, S.pot); for (let i = 0; i < pl * 5; i++) p.ball(0.2, w - 0.2, y + 0.5 + (i % 2) * 0.08, z0 + 0.65 + i * 0.2, i % 2 ? S.leaf : S.leaf2, { rough: 1 }); p.box(0.3, 1.1, 0.4, fr.f + 1.75, y, z0 + 0.5, S.louver); yard.add(p.done(), treeAt(0.9, d + 1.9, 0.78, S, 1), treeAt(w - 0.5, d + 1.7, 0.8, S, 2)); g.add(yard);
-  g.add(treeAt(X0 + 1.6, z0 - 1.1, 1.0, S, 0), treeAt(X1 - 1.6, z0 - 1.1, 1.1, S, 2), treeAt(X0 + 2.0, z1 - 1.5, 1.5, S, 3), treeAt(X1 - 1.8, z1 - 2, 1.4, S, 1), treeAt(X1 - 2.6, 5, 1.15, S, 0));
+  const near = g.userData.near = treeAt(X0 + 1.6, z0 - 1.1, 1.0, S, 0); g.add(near, treeAt(X1 - 1.6, z0 - 1.1, 1.1, S, 2), treeAt(X0 + 2.0, z1 - 1.5, 1.5, S, 3), treeAt(X1 - 1.8, z1 - 2, 1.4, S, 1), treeAt(X1 - 2.6, 5, 1.15, S, 0));
   // 量地的界樁與紅線
   const stake = new THREE.Group(), RED = '#e8351f'; p = new Pen(S); for (const a of [x0, x1]) for (const b of [z0, z1]) { p.box(0.09, 1.1, 0.09, a, y - 0.1, b, '#c9986a'); p.box(0.12, 0.2, 0.12, a, y + 0.84, b, RED); } for (const b of [z0, z1]) p.box(lotW, 0.08, 0.08, (x0 + x1) / 2, y + 0.7, b, RED, { layer: 'glow' }); for (const a of [x0, x1]) p.box(0.08, 0.08, lotD, a, y + 0.7, (z0 + z1) / 2, RED, { layer: 'glow' }); stake.add(p.done()); g.add(stake);
   const ghost = new THREE.Group(); p = new Pen(S); for (let i = 0; i <= 6; i++) { const h = i === 6 ? DECK_Y : i * FH, e = 0.06; for (const z of [0, d]) p.box(w, e, e, w / 2, h, z, '#ffffff', { layer: 'glow' }); for (const x of [0, w]) p.box(e, e, d, x, h, d / 2, '#ffffff', { layer: 'glow' }); } for (const x of [0, w]) for (const z of [0, d]) p.box(0.06, DECK_Y, 0.06, x, 0, z, '#ffffff', { layer: 'glow' }); ghost.add(p.done());
@@ -243,9 +245,8 @@ export class House {
     this.order = ['garage', ...st.order]; this.site = makeSite(fr, S, st.pool, st.lot); this.levels = this.order.map((k) => makeLevel(k, fr, S, st.items[k], st.racks, st.side)); this.roof = makeRoof(fr, S, st.pool, st.items.pool);
     // 上屋頂的樓梯跟著「最高那一層」走，換樓層順序時整組搬過去
     let p = new Pen(S); stairsTop(p, fr, S); shaft(p, fr, S, WALL_H + SLAB); this.up = p.done(); p = new Pen(S); stairsTop(p, fr, S, CUT); shaft(p, fr, S, CUT); this.upCut = p.done();
-    // 電梯車廂與屋主
+    // 電梯車廂
     p = new Pen(S); const cx = 0; p.box(1.16, 0.06, 1.2, cx, 0, 0, S.metal); p.box(1.16, 0.06, 1.2, cx, 2.14, 0, S.metal); p.box(0.03, 2.1, 1.16, 0.56, 0.04, 0, S.wood); p.box(1.1, 0.02, 1.1, cx, 2.11, 0, '#fff3d6', { layer: 'glow' }); for (const z of [-0.58, 0.58]) p.box(1.14, 2.08, 0.015, cx, 0.05, z, '#fff', { layer: 'glass' });
-    p.cyl(0.13, 0.17, 0.72, 0, 0.88, 0, '#ff5b3a', { seg: 16 }); p.cyl(0.075, 0.06, 0.84, -0.0, 0.06, -0.085, '#24403f', { seg: 12 }); p.cyl(0.075, 0.06, 0.84, 0, 0.06, 0.085, '#24403f', { seg: 12 }); p.ball(0.125, 0, 1.75, 0, '#e9b996'); p.ball(0.13, 0.02, 1.79, 0, '#2b2320', { sy: 0.85 }); for (const s of [-1, 1]) p.rod(0.04, 0.56, 0, 1.26, s * 0.2, '#ff5b3a', { rx: s * 0.14 });
     this.car = p.done(); this.car.position.set(fr.f + SHAFT / 2, 0, (fr.stair + fr.lift) / 2);
     this.pipe = new THREE.Group(); this.makePipe(); this.root.add(this.site.group); this.body.add(this.roof.group, this.car, this.pipe, ...this.levels.map((l) => l.group)); this.settle(); this.show();
   }
@@ -264,7 +265,7 @@ export class House {
   baseY(i) { return i * FH + i * this.explode; }
   floorY(i) { return i === 5 ? this.baseY(5) + TANK : this.baseY(i); }
   settle() { this.levels.forEach((l, i) => { l.group.position.y = this.baseY(i) + (l.lift || 0); }); this.roof.group.position.y = this.baseY(5) + (this.roof.lift || 0); this.carTo(this.carF || 0); this.layoutPipe(); }
-  carTo(f) { this.carF = f; const a = Math.floor(f), y = this.floorY(a); this.car.position.y = y + (this.floorY(Math.min(5, a + 1)) - y) * (f - a); } // 車廂記的是「幾樓」，樓層拉開時才會跟著走
+  carTo(f) { this.carF = f; const a = Math.floor(f), y = this.floorY(a); this.car.position.y = y + (this.floorY(Math.min(5, a + 1)) - y) * (f - a); this.onCar?.(); } // 車廂記的是「幾樓」，樓層拉開時才會跟著走
   // 機房廢熱往上接到泳池
   makePipe() { const g = new THREE.CylinderGeometry(0.055, 0.055, 1, 12), j = new THREE.SphereGeometry(0.06, 12, 8), c = new THREE.MeshStandardMaterial({ color: '#ff5b3a', roughness: 0.4, emissive: '#ff3a1a', emissiveIntensity: 0.35 }), five = (q) => Array.from({ length: 5 }, () => { const m = new THREE.Mesh(q, c); this.pipe.add(m); return m; }); this.runs = five(g); this.bends = five(j); this.dots = []; for (let i = 0; i < 7; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 10), new THREE.MeshBasicMaterial({ color: '#ffe1b8', toneMapped: false })); this.dots.push(m); this.pipe.add(m); } }
   layoutPipe() {
@@ -273,20 +274,20 @@ export class House {
     this.runs.forEach((m, k) => { const a = pts[k], d = V().subVectors(pts[k + 1], a), L = d.length(); at.push(at[k] + L); m.position.copy(a).addScaledVector(d, 0.5); m.scale.y = Math.max(0.01, L); if (L > 0.01) m.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); this.bends[k].position.copy(pts[k + 1]); });
     this.pipePath = { pts, at, tag: [x, y1 - 1.1 - this.explode * 0.5, c.z] }; this.flow(this.now || 0);
   }
-  flow(t) { this.now = t; const { pts, at } = this.pipePath, T = at[5]; this.dots.forEach((m, i) => { const s = (t * 1.1 + (i * T) / this.dots.length) % T; let k = 1; while (k < 5 && at[k] < s) k++; m.position.lerpVectors(pts[k - 1], pts[k], (s - at[k - 1]) / (at[k] - at[k - 1] || 1)); }); }
+  flow(t) { this.run = (this.run || 0) + Math.min(0.1, Math.max(0, t - (this.now || 0))) * 1.1 * (this.boost || 1); this.now = t; const { pts, at } = this.pipePath, T = at[5]; this.dots.forEach((m, i) => { const s = (this.run + (i * T) / this.dots.length) % T; let k = 1; while (k < 5 && at[k] < s) k++; m.position.lerpVectors(pts[k - 1], pts[k], (s - at[k - 1]) / (at[k] - at[k - 1] || 1)); }); }
   // 哪些東西看得到
   show() {
     const { stage, focus, progress: k } = this, land = stage === 'land', bld = stage === 'build', solo = focus != null, site = this.site;
-    site.group.visible = !solo || !!this.sliding; site.stake.visible = land; site.ghost.visible = land; site.yard.visible = !land && !bld; site.dig.visible = bld && k < 0.96; site.footing.visible = k < 0.1; site.truck.visible = bld && k > 0.06 && k < 0.7; site.arm.scale.y = Math.min(1, Math.max(0.16, Math.floor(k * 10 + 1e-6) / 5)); // 手臂跟著正在灌漿的那一層往上升
+    site.group.visible = !solo || !!this.sliding; site.stake.visible = land; site.group.userData.lane.visible = stage === 'live'; site.ghost.visible = land; site.yard.visible = !land && !bld; site.dig.visible = bld && k < 0.96; site.footing.visible = k < 0.1; site.truck.visible = bld && k > 0.06 && k < 0.7; site.arm.scale.y = Math.min(1, Math.max(0.16, Math.floor(k * 10 + 1e-6) / 5)); // 手臂跟著正在灌漿的那一層往上升
     const all = [...this.levels, this.roof], up = (i) => k >= 0.1 + i * 0.1, raw = (l) => !!this.later?.includes(l.floor), ai = (l) => l.floor === 'ai', test = bld && k >= 0.72 && k < 0.8 && this.pool?.kind === 'lane'; // raw：先留毛胚的樓層，地板和設備都還沒有；AI 那層只有工作室和衛浴是毛胚，機房照樣做好。test：放水試漏
     all.forEach((l, i) => {
       const roof = i === 5; l.group.visible = !land && (!solo || i === focus || !!this.sliding) && (!bld || up(i)); const done = !bld || k >= 0.62 + (roof ? 0.3 : 0.05 * i);
       l.frame.visible = bld && !done; l.scaffold.visible = bld && k < 0.93; if (l.plants) l.plants.visible = !bld && !raw(l); for (const x of [l.fixed, l.balcony, l.trim, l.rail, l.solar]) if (x) x.visible = done && (x !== l.fixed || ((!raw(l) || ai(l)) && (!bld || k > 0.97)));
       if (l.finish) l.finish.forEach((m, j) => { m.visible = (!raw(l) || (ai(l) && j === 2)) && (!bld || k > 0.95); }); if (ai(l)) l.fixed.children.forEach((g) => { g.visible = !raw(l) || !['toilet', 'basin'].includes(g.userData.item.t); });
-      if (roof) { l.house.visible = l.core.visible = l.deck.visible = l.tiles.visible = !bld || k >= 0.8; l.water.visible = !bld || k >= 0.99 || test; l.stair.visible = focus === 5 && !this.sliding; l.tub.visible = !bld || k >= 0.8 || this.pool?.kind !== 'jet'; l.rim.visible = l.tub.visible && bld && !done; } // 試水以後才貼磚、鋪木平台
+      if (roof) { l.leaf.visible = stage !== 'live'; l.house.visible = l.core.visible = l.deck.visible = l.tiles.visible = !bld || k >= 0.8; l.water.visible = !bld || k >= 0.99 || test; l.stair.visible = focus === 5 && !this.sliding; l.tub.visible = !bld || k >= 0.8 || this.pool?.kind !== 'jet'; l.rim.visible = l.tub.visible && bld && !done; } // 試水以後才貼磚、鋪木平台
       l.loose.visible = !bld; l.wallsOn = done;
     });
-    this.car.visible = !land && !bld; this.body.visible = !land || !!this.sinking; this.pipe.visible = !land && !bld && !solo && this.cut && !!this.roof.pool; const cap = this.levels[4]; if (this.up.parent !== cap.group) cap.group.add(this.up, this.upCut); const open = !bld || k >= 0.8; // 屋頂還沒蓋好以前，頂樓先畫一般樓梯
+    this.car.visible = !land && !bld; this.onCar?.(); this.body.visible = !land || !!this.sinking; this.pipe.visible = !land && !bld && !solo && this.cut && !!this.roof.pool; const cap = this.levels[4]; if (this.up.parent !== cap.group) cap.group.add(this.up, this.upCut); const open = !bld || k >= 0.8; // 屋頂還沒蓋好以前，頂樓先畫一般樓梯
     this.levels.forEach((l, i) => { const cut = focus === i, last = i === 4 && open; l.coreCut.visible = cut && !last; l.core.visible = !cut && !last; }); this.upCut.visible = focus === 4; this.up.visible = focus !== 4 && open;
     this.walls(this.eye || new THREE.Vector3(-1, 0.4, -0.4));
   }
@@ -295,13 +296,13 @@ export class House {
     this.eye = dir; const h = Math.hypot(dir.x, dir.z) || 1, n = { front: -dir.z / h, back: dir.z / h, left: -dir.x / h, right: dir.x / h }; let changed = false;
     [...this.levels, this.roof].forEach((l, i) => {
       const solo = this.focus === i; const set = (o, v) => { if (o.visible !== v) { o.visible = v; changed = true; } };
-      for (const [k, s] of Object.entries(l.side)) { const hide = this.cut && n[k] > 0.52; set(s.full, l.wallsOn && !hide && !(solo && i < 5)); set(s.cut, l.wallsOn && solo && i < 5); if (solo && i < 5) s.cut.scale.y = n[k] > 0.3 ? 0.22 : 1; }
-      if (l.inner) { set(l.inner.full, l.wallsOn && !solo); set(l.inner.cut, l.wallsOn && solo); } if (l.ledge) set(l.ledge, l.deck.visible && !(this.cut && !solo && n.left > 0.52));
+      for (const [k, s] of Object.entries(l.side)) { const hide = this.cut && n[k] > (this.peek === i ? 0.2 : 0.52); set(s.full, l.wallsOn && !hide && !(solo && i < 5)); set(s.cut, l.wallsOn && solo && i < 5); if (solo && i < 5) s.cut.scale.y = n[k] > 0.3 ? 0.22 : 1; }
+      const low = solo || (this.peek === i && this.cut); if (l.inner) { set(l.inner.full, l.wallsOn && !low); set(l.inner.cut, l.wallsOn && low); } if (l.ledge) set(l.ledge, l.deck.visible && !(this.cut && !solo && n.left > 0.52));
     });
     return changed;
   }
-  lights(k) { // k：0 白天到 1 夜晚
-    this.night = k; const single = this.focus; [...this.levels, this.roof].forEach((l, i) => { const on = single == null ? 1 : single === i ? 1.2 : 0; l.lamp.intensity = k * on * (i === 5 ? 14 : 20); l.lamp2.intensity = k * on * (i === 5 ? 9 : 14); l.lamp.visible = l.lamp2.visible = k > 0.02 && on > 0; });
+  lights(k) { // k：0 白天到 1 夜晚。lit：過一天的時候每層各亮多少；這時候燈的數量固定（每層前面那盞，加上跟著人走的一盞），天黑那一刻才不會頓一下
+    this.night = k; const single = this.focus, lit = this.lit; [...this.levels, this.roof].forEach((l, i) => { const on = lit ? (single != null && single !== i ? 0 : lit[i] * 1.25) : single == null ? 1 : single === i ? 1.2 : 0; l.lamp.intensity = k * on * (i === 5 ? 14 : 20); l.lamp2.intensity = lit ? 0 : k * on * (i === 5 ? 9 : 14); l.lamp.visible = lit ? true : k > 0.02 && on > 0; l.lamp2.visible = !lit && l.lamp.visible; });
     mats.glow.color.setScalar(0.82 + 0.5 * k); water.top.uniforms.night.value = water.side.uniforms.night.value = k; mats.blink.uniforms.gain.value = 0.9 + 0.5 * k;
   }
   tick(t) { water.top.uniforms.t.value = water.side.uniforms.t.value = t; mats.blink.uniforms.t.value = t; if (this.pipe.visible) this.flow(t); }

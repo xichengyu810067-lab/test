@@ -5,9 +5,10 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { FH, TANK, footprint } from './plan.js';
 import { ITEMS } from './catalog.js';
 import { DECK_Y } from './house.js';
+import { day, mix, skyAt } from './sky.js';
 
 const ease = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
-const D2R = Math.PI / 180, UP = new THREE.Vector3(0, 1, 0), REST = 30000; // REST：多久沒人碰就停下水面動畫
+const D2R = Math.PI / 180, UP = new THREE.Vector3(0, 1, 0), REST = 30000, LEFT = 0.35, RIGHT = 0.6, LOW = 1.13; // REST：多久沒人碰就停下水面動畫。LEFT、RIGHT、LOW：跟著人走時，鏡頭最多往兩邊轉多少、最多抬多高
 
 export class View {
   constructor(el, house, hooks) {
@@ -21,7 +22,7 @@ export class View {
     Object.assign(this.sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 5, far: 90 });
     this.hemi = new THREE.HemisphereLight('#eafcff', '#cdb89a', 1); this.scene.add(this.sun, this.sun.target, this.hemi, house.root);
     this.ctl = new OrbitControls(this.cam, r.domElement); Object.assign(this.ctl, { enableDamping: !this.calm, dampingFactor: 0.09, minPolarAngle: 0.04, maxPolarAngle: 1.52, minDistance: 8, maxDistance: 130, zoomSpeed: 0.8, rotateSpeed: 0.75 });
-    this.ctl.addEventListener('change', () => this.moved()); this.ctl.addEventListener('start', () => { this.take(); this.hooks.touched?.(); });
+    this.ctl.addEventListener('change', () => this.moved()); this.ctl.addEventListener('start', () => { this.take(); this.hooks.touched?.(true); }); this.ctl.addEventListener('end', () => this.hooks.touched?.(false));
     this.mark = this.makeMark(); this.scene.add(this.mark); this.tweens = new Set(); this.labels = []; this.t0 = performance.now(); this.k = 0; this.setNight(0, 0);
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el); this.io = new IntersectionObserver(([e]) => { this.seen = e.isIntersecting; this.wake(); }); this.io.observe(el);
     document.addEventListener('visibilitychange', () => this.stir()); for (const n of ['pointerdown', 'pointermove', 'wheel', 'keydown']) window.addEventListener(n, () => this.stir(), { passive: true });
@@ -31,13 +32,16 @@ export class View {
   }
   ambient() { const pm = new THREE.PMREMGenerator(this.renderer); this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); }
   stir() { this.last = performance.now(); this.wake(); }
+  fine = 1; // 畫面太慢的時候，解析度先降一點
+  sharp() { const r = Math.min(devicePixelRatio || 1, 2); return Math.max(r * this.fine, Math.min(r, 0.85)); }
+  sharpen(k) { if (this.fine === k) return; this.fine = k; this.renderer.setPixelRatio(this.sharp()); this.renderer.render(this.scene, this.cam); } // 改解析度會清空畫面，要馬上補畫，才不會閃一下
   alive() { const h = this.house; return !!h.levels && !this.calm && !this.lazy && performance.now() - this.last < REST && h.stage !== 'land' && h.stage !== 'build' && (h.focus == null || h.focus === 5 || h.order[h.focus] === 'ai'); } // 看得到水或機房燈號時才需要一直動
   // ---- 畫面更新 ----
   wake() { if (!this.raf && this.seen && !document.hidden) this.raf = requestAnimationFrame((t) => this.frame(t)); }
   dirty(shadow) { this.need = true; if (shadow) this.renderer.shadowMap.needsUpdate = true; this.wake(); }
   moved() { const d = new THREE.Vector3().subVectors(this.cam.position, this.ctl.target).normalize(); if (this.house.levels && this.house.walls(d)) this.renderer.shadowMap.needsUpdate = true; this.dirty(); }
   frame(t) {
-    this.raf = 0; const busy = this.tweens.size > 0; for (const w of [...this.tweens]) { const k = Math.min(1, (t - w.t) / w.d); w.f(ease(k)); if (k >= 1) { this.tweens.delete(w); w.done?.(); } this.need = true; }
+    this.raf = 0; const busy = this.tweens.size > 0; if (this.rein) this.bound(); for (const w of [...this.tweens]) { const k = Math.min(1, (t - w.t) / w.d); w.f(ease(k)); if (k >= 1) { this.tweens.delete(w); w.done?.(); } this.need = true; }
     if (this.ctl.enableDamping && (!this.fly || this.fly.free)) this.ctl.update();
     const amb = this.alive(); if (amb && t - (this.ta || 0) > 40) { this.ta = t; this.house.tick((t - this.t0) / 1000); this.need = true; }
     if (this.need) { this.need = false; const a = performance.now(); this.renderer.render(this.scene, this.cam); this.place(); const ms = performance.now() - a; this.cost = (this.cost || 8) * 0.9 + ms * 0.1; if (this.cost > 45 && !busy) this.lazy = true; }
@@ -45,23 +49,24 @@ export class View {
   }
   tween(d, f, done) { if (this.calm || !d) { f(1); done?.(); this.dirty(true); return null; } const w = { t: performance.now(), d, f, done }; this.tweens.add(w); this.wake(); return w; }
   resize() {
-    const w = this.el.clientWidth, h = this.el.clientHeight; if (!w || !h || (w === this.w && h === this.h && this.renderer.getPixelRatio() === Math.min(devicePixelRatio || 1, 2))) return;
-    const big = Math.abs(w / (this.w || 1) - 1) > 0.2 || Math.abs(h / (this.h || 1) - 1) > 0.2; this.w = w; this.h = h; this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.hooks.resized?.();
-    if (this.pose && (big || !this.user)) this.aim(this.pose, this.fly && !this.fly.free ? Math.max(0, this.fly.until - performance.now()) : 0); this.dirty(); // 自己轉好的角度，視窗差一點點時不要動它
+    const w = this.el.clientWidth, h = this.el.clientHeight; if (!w || !h || (w === this.w && h === this.h && this.renderer.getPixelRatio() === this.sharp())) return;
+    const big = Math.abs(w / (this.w || 1) - 1) > 0.2 || Math.abs(h / (this.h || 1) - 1) > 0.2; this.w = w; this.h = h; this.renderer.setPixelRatio(this.sharp()); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.hooks.resized?.();
+    if (this.pose && (big || !this.user)) this.aim(this.pose, this.fly && !this.fly.free ? Math.max(0, this.fly.until - performance.now()) : 0); this.dirty(); if (this.house.levels) this.renderer.render(this.scene, this.cam); // 自己轉好的角度，視窗差一點點時不要動它
   }
   // ---- 鏡頭 ----
   box() { const h = this.house, e = h.explode; h.explode = h.goal; const b = this.span(); h.explode = e; return b; } // 樓層還在拉開或收回時，照最後的高度取景
   span() { // 目前要看的範圍
     const h = this.house, fr = h.fr, i = h.focus; if (i != null) { const y = h.floorY(i); return [[-0.4, y, i === 5 ? -0.4 : -1.5], [fr.w + 0.4, y + (i === 5 ? 3 : 1.6), fr.d + (h.order[i] === 'ai' ? 1.4 : 0.4)]]; } // AI 那層後面有室外機陽台
     if (h.stage === 'land') { const b = h.site.bounds; return [[b.x0 - 0.4, 0, b.z0 - 0.4], [b.x1 + 0.4, DECK_Y, b.z1 + 0.4]]; }
-    const top = (h.stage === 'build' ? 5 * FH : h.baseY(5)) + TANK + 4.3; return [[-0.8, 0, -1.4], [fr.w + 0.8, top, fr.d + 0.8]];
+    const top = (h.stage === 'build' ? 5 * FH : h.baseY(5)) + TANK + 4.3; return [[-0.8, 0, h.street ? -11 : -1.4], [fr.w + 0.8, top, fr.d + 0.8]]; // street：垃圾車來了，把馬路也拍進去
   }
   aim(p, ms = 900) { // p: {az, el, pad}
-    this.pose = p; const [a, b] = this.box(), c = new THREE.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), az = p.az * D2R, el = p.el * D2R;
+    this.pose = p; const [a, b] = this.box(), c = new THREE.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), near = p.near && this.goal, bend = this.bent = this.leaned = this.easing = (near && this.leanTo) || 0, az = p.az * D2R + bend, el = p.el * D2R;
     const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)), rt = new THREE.Vector3(0, 1, 0).cross(dir).normalize(), up = new THREE.Vector3().crossVectors(dir, rt);
-    const ty = Math.tan((this.cam.fov * D2R) / 2), inset = this.inset || { l: 0, r: 0, t: 0, b: 0 }, W = this.w || 1, H = this.h || 1, uw = Math.max(80, W - inset.l - inset.r), uh = Math.max(80, H - inset.t - inset.b), pad = p.pad ?? 0.94; let D = 8;
-    for (const x of [a[0], b[0]]) for (const y of [a[1], b[1]]) for (const z of [a[2], b[2]]) { const v = new THREE.Vector3(x, y, z).sub(c), X = Math.abs(v.dot(rt)), Y = Math.abs(v.dot(up)), Z = v.dot(dir); D = Math.max(D, (Y * H) / (uh * ty * pad) + Z, (X * H) / (uw * ty * pad) + Z); }
-    const k = (2 * ty * D) / H; c.addScaledVector(rt, (-(inset.l - inset.r) / 2) * k).addScaledVector(up, ((inset.t - inset.b) / 2) * k);
+    const ty = Math.tan((this.cam.fov * D2R) / 2), inset = this.inset || { l: 0, r: 0, t: 0, b: 0 }, W = this.w || 1, H = this.h || 1, uw = Math.max(80, W - inset.l - inset.r), uh = Math.max(80, H - inset.t - inset.b), pad = p.pad ?? 0.94; let D = 8; this.rein = near ? [az - bend - LEFT, az - bend + RIGHT, LOW] : null;
+    if (near) { this.wide = this.wideTo || 1; D = Math.max(9, Math.max((p.near * H) / uh, (p.near * 0.86 * H) / uw) / (2 * ty)) * this.wide; this.dest = [dir.clone().multiplyScalar(D), rt, up]; c.copy(this.centre(...this.dest)); this.eyes = c; } else { this.eyes = null; this.bound(); } // 跟著人走：中心點是活的，chase() 會一直推它
+    if (!near) for (const x of [a[0], b[0]]) for (const y of [a[1], b[1]]) for (const z of [a[2], b[2]]) { const v = new THREE.Vector3(x, y, z).sub(c), X = Math.abs(v.dot(rt)), Y = Math.abs(v.dot(up)), Z = v.dot(dir); D = Math.max(D, (Y * H) / (uh * ty * pad) + Z, (X * H) / (uw * ty * pad) + Z); }
+    if (!near) { const k = (2 * ty * D) / H; c.addScaledVector(rt, (-(inset.l - inset.r) / 2) * k).addScaledVector(up, ((inset.t - inset.b) / 2) * k); }
     const from = { p: this.cam.position.clone().sub(this.ctl.target), t: this.ctl.target.clone() }, s0 = new THREE.Spherical().setFromVector3(from.p.lengthSq() ? from.p : dir.clone().multiplyScalar(D)), s1 = new THREE.Spherical().setFromVector3(dir.clone().multiplyScalar(D));
     let dt = s1.theta - s0.theta; dt = ((dt + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; const s = new THREE.Spherical();
     if (this.flyTween) this.tweens.delete(this.flyTween); this.user = false; let r0 = s0.radius; const mine = this.fly = { until: performance.now() + ms };
@@ -72,20 +77,42 @@ export class View {
       r0 = r; this.cam.lookAt(this.ctl.target); this.moved();
     }, () => { if (this.fly === mine) this.fly = null; });
   }
+  centre(arm, rt, up) { // 人要出現在沒被按鈕擋住的那一塊中間。arm：從中心點看向鏡頭的向量
+    const i = this.inset || { l: 0, r: 0, t: 0, b: 0 }, k = (2 * Math.tan((this.cam.fov * D2R) / 2) * arm.length()) / (this.h || 1); rt ??= new THREE.Vector3().setFromMatrixColumn(this.cam.matrixWorld, 0); up ??= new THREE.Vector3().setFromMatrixColumn(this.cam.matrixWorld, 1);
+    return this.goal.clone().addScaledVector(rt, (-(i.l - i.r) / 2) * k).addScaledVector(up, ((i.t - i.b) / 2) * k);
+  }
+  chase(dt, snap = false) { // 每一格推一點點，角度和遠近留給使用者；搭電梯時自動退遠一點
+    if (!this.eyes || !this.goal) return; const q = snap ? 1 : 1 - Math.exp(-dt * 3.2), t = this.ctl.target, arm = this.cam.position.clone().sub(t), w0 = this.wide || 1; this.eyes.lerp(this.fly ? this.centre(...this.dest) : this.centre(arm), q); // 還在飛的時候，用飛到以後的距離來算
+    if (this.fly) return; const w = this.wide = w0 + ((this.wideTo || 1) - w0) * (snap ? 1 : 1 - Math.exp(-dt * 2.4)); arm.multiplyScalar(w / w0);
+    const g = snap ? 1 : 1 - Math.exp(-dt * 4.5); this.easing += ((this.leanTo || 0) - this.easing) * g; const a = this.user ? 0 : (this.easing - this.leaned) * g; if (a) { this.leaned += a; arm.applyAxisAngle(UP, a); } t.copy(this.eyes); // leanTo：這件事要從旁邊一點看才看得到臉。自己轉過鏡頭就不再幫忙轉
+     this.cam.position.copy(t).add(arm); this.cam.lookAt(t); this.cam.updateMatrixWorld(); this.moved();
+  }
+  from(a) { const [arm, rt, up] = this.dest.map((v) => v.clone().applyAxisAngle(UP, a - this.bent)); return this.centre(arm, rt, up).add(arm); } // 跟著人走、再往旁邊轉 a 的話，鏡頭會在哪裡
   take() { this.user = true; if (this.fly) this.fly.free = true; }
+  // 跟著人走的時候，只能在看得到人的角度裡轉。本來就在外面的不硬拉回來，轉進來以後才出不去
+  bound() { const c = this.ctl, r = this.rein, v = r && this.cam.position.clone().sub(c.target), a = r && Math.atan2(v.x, v.z); Object.assign(c, r ? { minAzimuthAngle: Math.min(r[0], a), maxAzimuthAngle: Math.max(r[1], a), minPolarAngle: Math.min(r[2], Math.acos(v.y / v.length())) } : { minAzimuthAngle: -Infinity, maxAzimuthAngle: Infinity, minPolarAngle: 0.04 }); }
   // 按鈕旋轉、縮放：連按會累加，也不和正在移動的鏡頭打架
   spin(deg) { const left = (this.turn?.left || 0) + deg * D2R, me = { left }; if (this.turn) this.tweens.delete(this.turn.w); this.take(); this.turn = me; me.w = this.tween(420, (k) => { const to = left * (1 - k); this.orbit(me.left - to, 1); me.left = to; }, () => { if (this.turn === me) this.turn = null; }); }
   zoom(f) { const left = (this.pull?.left || 0) + Math.log(f), me = { left }; if (this.pull) this.tweens.delete(this.pull.w); this.take(); this.pull = me; me.w = this.tween(260, (k) => { const to = left * (1 - k); this.orbit(0, Math.exp(me.left - to)); me.left = to; }, () => { if (this.pull === me) this.pull = null; }); }
-  orbit(a, k) { const t = this.ctl.target, p = this.cam.position.sub(t).applyAxisAngle(UP, a); p.setLength(Math.min(130, Math.max(8, p.length() * k))).add(t); this.cam.lookAt(t); this.moved(); }
-  // ---- 白天／夜晚 ----
-  setNight(to, ms = 900) {
-    const from = this.k; this.tween(ms, (q) => { const k = this.k = from + (to - from) * q; this.sun.intensity = 3.1 * (1 - k) + 0.34 * k; this.sun.color.set('#fff3df').lerp(new THREE.Color('#8fc7ff'), k); this.hemi.intensity = 0.95 * (1 - k) + 0.3 * k; this.hemi.color.set('#eafcff').lerp(new THREE.Color('#4f93a8'), k); this.hemi.groundColor.set('#d9c6a8').lerp(new THREE.Color('#123d44'), k); this.scene.environmentIntensity = 0.42 * (1 - k) + 0.1 * k; this.renderer.toneMappingExposure = 0.98 + 0.12 * k; if (this.house.levels) this.house.lights(k); this.need = true; });
-    this.sunAt();
+  orbit(a, k) { const t = this.ctl.target, p = this.cam.position.sub(t); if (this.rein) { const h = Math.atan2(p.x, p.z); a = Math.min(this.ctl.maxAzimuthAngle, Math.max(this.ctl.minAzimuthAngle, h + a)) - h; } p.applyAxisAngle(UP, a); p.setLength(Math.min(130, Math.max(8, p.length() * k))).add(t); this.cam.lookAt(t); this.moved(); }
+  // ---- 天色 ----
+  paint(v) { // v：sky.js 算出來的一組數字
+    this.look = v; this.k = v.k; this.sun.intensity = v.sun; this.sun.color.set(v.sunC); this.hemi.intensity = v.hemi; this.hemi.color.set(v.hemiC); this.hemi.groundColor.set(v.gnd); this.scene.environmentIntensity = v.env; this.renderer.toneMappingExposure = v.exp * (1 - 0.5 * (this.dim || 0)); // dim：停電
+    this.el.style.backgroundImage = v.a === v.b ? '' : `linear-gradient(${v.a},${v.b})`; if (this.house.levels) this.house.lights(v.k); this.need = true;
   }
-  sunAt() { const fr = this.house.fr || { w: 7, d: 13 }, c = new THREE.Vector3(fr.w / 2, 9, fr.d / 2); this.sun.target.position.copy(c); this.sun.position.copy(c).add(new THREE.Vector3(-22, 30, -17)); this.sun.target.updateMatrixWorld(); this.renderer.shadowMap.needsUpdate = true; }
+  fade(to, ms, done) { const from = this.look; if (this.skyTween) this.tweens.delete(this.skyTween); this.skyTween = this.tween(from ? ms : 0, (q) => this.paint(from && q < 1 ? mix(from, to, q) : to), () => { this.skyTween = null; done?.(); }); }
+  setNight(to, ms = 900) { this.hour = null; this.sunAt(); this.fade(day(to), ms); }
+  setHour(h, ms = 0, storm = false) { // 一天裡的幾點鐘。太陽動了一點點才重算影子
+    const v = skyAt(h, storm), s = this.sunNow; this.hour = h; if (!s || Math.abs(s.az - v.az) + Math.abs(s.el - v.el) > 1.2) this.sunAt(v); if (ms) this.fade(v, ms); else { if (this.skyTween) { this.tweens.delete(this.skyTween); this.skyTween = null; } this.paint(v); } this.wake();
+  }
+  sunAt(v = { az: -128, el: 47 }) { this.sunNow = v; const fr = this.house.fr || { w: 7, d: 13 }, c = new THREE.Vector3(fr.w / 2, 9, fr.d / 2); this.sun.target.position.copy(c); this.sun.position.setFromSphericalCoords(41, (90 - v.el) * D2R, v.az * D2R).add(c); this.sun.target.updateMatrixWorld(); this.renderer.shadowMap.needsUpdate = true; }
   // ---- 文字標籤 ----
   setLabels(list) { for (const l of this.labels) l.el.remove(); this.labels = list.map((l) => { const el = document.createElement('span'); el.className = 'tag' + (l.cls ? ' ' + l.cls : ''); el.textContent = l.text; this.el.append(el); return { el, p: new THREE.Vector3(...l.at), when: l.when }; }); this.dirty(); }
-  place() { const v = new THREE.Vector3(); for (const l of this.labels) { v.copy(l.p).project(this.cam); const x = (v.x * 0.5 + 0.5) * this.w, y = (-v.y * 0.5 + 0.5) * this.h; l.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`; l.el.style.opacity = v.z < 1 && x > 8 && x < this.w - 8 && (!l.when || l.when()) ? 1 : 0; } }
+  place() { const v = new THREE.Vector3(); for (const l of this.labels) { v.copy(l.p).project(this.cam); const x = (v.x * 0.5 + 0.5) * this.w, y = (-v.y * 0.5 + 0.5) * this.h; l.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`; l.el.style.opacity = v.z < 1 && x > 8 && x < this.w - 8 && (!l.when || l.when()) ? 1 : 0; } if (this.bubble && this.head) this.float(v); }
+  float(v) { // 對話泡泡：放在頭上，太靠邊就往裡面挪，尾巴還是指著頭
+    const b = this.bubble; if (b.textContent !== this.said) { this.said = b.textContent; this.bw = b.offsetWidth / 2; this.bh = b.offsetHeight; } v.copy(this.head).project(this.cam); const x = (v.x * 0.5 + 0.5) * this.w, y = (-v.y * 0.5 + 0.5) * this.h, m = this.bw + 8, i = this.inset, px = Math.min(this.w - m, Math.max((i ? i.l - 8 : 0) + m, x)), py = Math.min(this.h - 8, Math.max((i?.t || 0) + this.bh + 4, y));
+    b.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-100%)`; b.style.setProperty('--tail', `${Math.min(this.bw - 16, Math.max(16 - this.bw, x - px)).toFixed(1)}px`); b.classList.toggle('far', Math.abs(x - px) > this.bw + 6 || y < py - 4);
+  }
   // ---- 選取框 ----
   makeMark() { const g = new THREE.Group(), m = this.markMat = new THREE.MeshBasicMaterial({ color: '#ff5b3a', toneMapped: false, depthTest: false, transparent: true }), u = new THREE.BoxGeometry(1, 0.03, 1); for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(u, m); b.renderOrder = 9; g.add(b); } g.visible = false; return g; }
   select(item, bad) {
@@ -115,16 +142,16 @@ export class View {
     el.addEventListener('pointermove', (e) => { if (!drag) { if (e.pointerType === 'mouse' && !e.buttons && this.edit) { cast(e); el.style.cursor = itemAt() ? 'grab' : ''; } return; } if (e.pointerId !== drag.id) return; if (!drag.on && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5) return; if (!drag.on) { drag.on = true; this.hooks.dragStart?.(); } el.style.cursor = 'grabbing'; cast(e); if (floorHit()) this.hooks.drag?.(drag.i.id, hit.x + drag.dx, hit.z + drag.dz); }, true);
     const up = (e) => {
       fingers.delete(e.pointerId); if (drag?.id === e.pointerId) { const was = drop(); if (!fingers.size) this.ctl.enabled = true; if (!was.on && was.tap && was.tap !== was.i.id && e.type === 'pointerup') this.hooks.select?.(was.tap); return; }
-      if (!fingers.size) this.ctl.enabled = true; if (!down || e.type !== 'pointerup' || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 || performance.now() - down.t > 600) return; cast(e); this.click(ray);
+      if (!fingers.size) this.ctl.enabled = true; if (!down || e.type !== 'pointerup' || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 || performance.now() - down.t > 600) return; const b = this.bubble, q = b && !/gone|far/.test(b.className) && b.getBoundingClientRect(); if (q && e.clientX > q.left - 6 && e.clientX < q.right + 6 && e.clientY > q.top - 6 && e.clientY < q.bottom + 12) return this.hooks.you?.(); cast(e); this.click(ray); // 點到對話泡泡，就是點到他
     };
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, up, true);
   }
   click(ray) {
-    const h = this.house, b = new THREE.Box3(), v = new THREE.Vector3(), fr = h.fr;
+    const h = this.house, b = new THREE.Box3(), v = new THREE.Vector3(), fr = h.fr; if (this.who?.(ray)) return; if (this.eyes) return; // 點到小人；跟著人走的時候，點別的地方沒有作用
     if (h.focus != null) { if (this.edit) return this.hooks.select?.(null); const y = h.floorY(h.focus); b.min.set(-0.3, y - 0.3, -1.5); b.max.set(fr.w + 0.3, y + 1.3, fr.d + 0.5); if (!ray.ray.intersectBox(b, v)) this.hooks.leave?.(); return; } // 點到房子外面就回整棟
     if (h.stage === 'land' || h.stage === 'build') return; let best = null, dist = 1e9;
     for (let i = 0; i < 6; i++) { const y = h.baseY(i); b.min.set(-0.2, y, -0.2); b.max.set(fr.w + 0.2, i === 5 ? y + TANK + 2.8 : y + FH - 0.2, fr.d + 0.2); if (ray.ray.intersectBox(b, v)) { const q = v.distanceTo(ray.ray.origin); if (q < dist) { dist = q; best = i; } } } if (best != null) this.hooks.floor?.(best);
   }
   ride(i, ms = 1100) { const h = this.house, a = h.carF || 0; if (this.rideTween) this.tweens.delete(this.rideTween); this.rideTween = this.tween(this.calm ? 0 : Math.max(500, Math.min(2200, ms * Math.abs(i - a) * 0.5)), (k) => h.carTo(a + (i - a) * k), () => { this.renderer.shadowMap.needsUpdate = true; this.dirty(); }); }
-  shot(bg) { this.renderer.render(this.scene, this.cam); const src = this.renderer.domElement, c = document.createElement('canvas'); c.width = src.width; c.height = src.height; const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0); return new Promise((r) => c.toBlob(r, 'image/png')); }
+  shot() { this.renderer.render(this.scene, this.cam); const src = this.renderer.domElement, c = document.createElement('canvas'); c.width = src.width; c.height = src.height; const g = c.getContext('2d'), sky = g.createLinearGradient(0, 0, 0, c.height); sky.addColorStop(0, this.look.a); sky.addColorStop(1, this.look.b); g.fillStyle = sky; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0); return new Promise((r) => c.toBlob(r, 'image/png')); }
 }

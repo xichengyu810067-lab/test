@@ -18,7 +18,7 @@ export function frame(key) {
   const stair = r2(nook + 3.2), lift = r2(stair + 1.9), bath = r2(lift + 2.7), F1 = r2(stair - 0.15), H1 = r2(stair + 1.65);
   return {
     key, w, d, f, nook, stair, lift, bath, area: w * d,
-    pool: { w: key === 'l' ? 2.4 : 2, maxL: Math.floor((d - 3.6) * 2) / 2 },
+    pool: { w: key === 'l' ? 2.4 : 2, maxW: r2(Math.floor((f - 1.6) * 10) / 10), maxL: Math.floor((d - 3.6) * 2) / 2 }, // 右邊留 1.1 m，走得到電梯
     zones: { F: [0, 0, f, F1], H: [0, F1, f, H1], B: [0, H1, f, d], N: [f, 0, w, nook], W: [f, lift, w, bath], U: [f, bath, w, d], A: [0, 0, f, d] },
   };
 }
@@ -29,15 +29,15 @@ export const TOP = { n: 25, go: 0.21, first: 17, front: 1.06, w: 0.82, arrive: 0
 export const garageZ = (fr) => Math.max(fr.zones.F[3], 5.6);
 export const showerZ = (fr) => r2(Math.max(fr.lift + 1.75, Math.min(fr.d - 2.4, fr.lift + 2.1)));
 
-// 屋頂三種做法。lane 可以調長度和水深，jet 是一體成型的逆流池，none 先鋪成庭院
+// 屋頂三種做法。lane 可以調長、寬和水深，jet 是一體成型的逆流池，none 鋪成庭院
 export const POOLS = {
-  lane: { name: '單人泳道', tag: '泳道' },
-  jet: { name: '原地逆流池', tag: '逆流池', w: 2.26, len: 4.57, depth: 1.15 }, // Endless Pools R500 的外殼尺寸
-  none: { name: '先不蓋，留結構', tag: '屋頂庭院' },
+  lane: { name: '長泳池' },
+  jet: { name: '原地逆流池', w: 2.26, len: 4.57, depth: 1.15 }, // Endless Pools R500 的外殼尺寸
+  none: { name: '不要泳池，鋪成庭院' },
 };
 export function poolBox(fr, p) {
   if (p.kind === 'none') return null;
-  const k = POOLS[p.kind], w = k.w || fr.pool.w, len = k.len || Math.min(p.len, fr.pool.maxL), x0 = 0.5, z0 = 0.12;
+  const k = POOLS[p.kind], w = k.w || Math.min(p.w || fr.pool.w, fr.pool.maxW), len = k.len || Math.min(p.len, fr.pool.maxL), x0 = 0.5, z0 = 0.12;
   return { w, len, depth: k.depth || p.depth, x0, x1: r2(x0 + w), z0, z1: r2(z0 + len) };
 }
 
@@ -84,7 +84,7 @@ const LOOSE = {
     ['treadmill', 'B', 0, 2.45, 1, -1.1, 0], ['powerrack', 'B', 0, 0.95, 1, -0.98, 180], ['dumbbell', 'B', 0, 0.36, 0, 0.95, 90], ['mat', 'B', 0.5, 0.1, 0, 1.15, 0], ['plant', 'N', 1, -0.34, 0, 0.33, 0, 'm']],
   ai: [['desk', 'F', 0.5, -0.2, 0, 0.95, 0], ['shelf', 'F', 1, -0.24, 1, -0.95, 270], ['meet', 'F', 0.5, -0.75, 1, -1.5, 0], ['board', 'F', 1, -0.32, 1, -2.75, 270, 'm'],
     ['coffeebar', 'N', 1, -0.32, 0.5, -0.3, 270], ['printer', 'F', 0, 0.36, 0, 2.25, 90], ['plant', 'F', 0, 0.42, 1, -3.1, 0, 'm']],
-  play: [['sofabed', 'F', 0, 0.55, 1, -2.2, 90], ['shelf', 'F', 1, -0.24, 1, -0.95, 270], ['piano', 'F', 0.5, 0.75, 0, 0.62, 0], ['armchair', 'F', 0.5, 0.75, 1, -2.75, 285], ['lamp', 'F', 0, 0.35, 1, -0.85, 0], ['rug', 'F', 0.5, -0.1, 1, -2.2, 90], ['arcade', 'F', 0, 0.62, 0, 0.62, 45],
+  play: [['sofabed', 'F', 0, 0.55, 1, -2.2, 90], ['shelf', 'F', 1, -0.24, 1, -0.95, 270], ['piano', 'F', 0.5, 0.75, 0, 0.62, 0], ['armchair', 'F', 0.5, 0.75, 1, -2.75, 285], ['lamp', 'F', 0, 0.35, 1, -0.85, 0], ['rug', 'F', 0.5, -0.1, 1, -2.2, 90], ['arcade', 'F', 0, 0.62, 0, 0.62, 0],
     ['bar', 'N', 1, -0.3, 0.5, -0.3, 270], ['cinema', 'B', 0.5, -0.3, 1, -0.32, 180], ['recliner', 'B', 0.5, -0.86, 0, 1.62, 0], ['recliner', 'B', 0.5, 0.26, 0, 1.62, 0]],
   bed: [['bed', 'F', 0.5, -0.1, 0.72, -1.2, 180], ['plant', 'F', 0, 0.42, 0, 0.42, 0], ['dresser', 'N', 1, -0.5, 0.5, -0.3, 270], ['armchair', 'F', 1, -0.6, 0, 0.7, 315, 'm'],
     ['wardrobe', 'F', 0, 1.16, 0.72, 0.4, 0], ['wardrobe', 'F', 0, 2.77, 0.72, 0.4, 0, 'm'], ['islandCloset', 'F', 0, 1.5, 0.72, 2.0, 0], ['plant', 'B', 0, 0.42, 1, -0.42, 0]],
