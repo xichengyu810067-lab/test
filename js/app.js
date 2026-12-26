@@ -165,7 +165,7 @@ function select(id) { ui.sel = id; paintSel(); }
 
 // ---------- 住進去過一天 ----------
 // 住過幾天、拿過哪些稱號只記在這台裝置，和你的設計分開存；過一天不會改到設計
-const DAYS_KEY = 'taichung-house-days', days = { n: 0, had: [], cat: false, last: {}, kind: 'normal', pals: PALS.map((p) => p.name) }, nick = (v, i) => [...String(v ?? '').replace(/\s+/g, ' ').trim()].slice(0, 6).join('') || PALS[i].name; // pals：朋友的名字
+const DAYS_KEY = 'taichung-house-days', days = { n: 0, had: [], cat: false, last: {}, kind: 'normal', pals: PALS.map((p) => p.name) }, fits = (v) => { let w = 0; return (Intl.Segmenter ? Array.from(new Intl.Segmenter().segment(v), (x) => x.segment) : [...v]).filter((c) => (w += c > '\u2e7f' ? 2 : 1) <= 12).join(''); }, nick = (v, i) => fits(String(v ?? '').replace(/\s+/g, ' ').trim()).trim() || PALS[i].name; // pals：朋友的名字，中文六個字，英文十二個字母
 try { const d = JSON.parse(localStorage.getItem(DAYS_KEY)) || {}; Object.assign(days, { n: Math.min(9999, Math.max(0, Math.floor(+d.n) || 0)), had: [].concat(d.had || []).filter(isTitle), cat: !!d.cat, last: d.last && typeof d.last === 'object' ? d.last : {}, kind: Object.hasOwn(DAYS, d.kind) ? d.kind : 'normal', pals: PALS.map((p, i) => nick(Array.isArray(d.pals) ? d.pals[i] : '', i)) }); } catch { /* 沒有紀錄 */ }
 Object.assign(ui.day, { n: days.n, had: days.had, kind: days.kind, pals: days.pals, invite: !days.last.party });
 const keepDays = () => { days.kind = ui.day.kind; try { localStorage.setItem(DAYS_KEY, J(days)); } catch { /* 不能記也能玩 */ } };
@@ -192,7 +192,7 @@ function mark24() { // 只換會變的字，播放的時候面板不重畫
   const bar = $('hour'); if (bar) { if (pull?.t !== bar) bar.value = ui.hour; $('trip').style.setProperty('--x', (ui.hour - ui.today.start) / (ui.today.end - ui.today.start)); if (!(day.playing && document.activeElement === bar && s.n === painted && performance.now() > settleUntil)) bar.setAttribute('aria-valuetext', val('when', D, C, ui)); } // 播放時焦點停在滑桿上，換一件事才唸，不然會唸個不停
   for (const b of document.querySelectorAll('#lift [data-do=visit]')) b.setAttribute('aria-current', +b.dataset.v === (s.riding ? Math.round(s.lift) : s.f) ? 'location' : 'false');
   if (s.n === painted) return; painted = s.n; $('plan')?.querySelectorAll('button').forEach((b, i) => { b.className = i < s.n ? 'past' : ''; b.setAttribute('aria-current', i === s.n ? 'step' : 'false'); });
-  const t = `${hhmm(s.ev.h)} ${s.ev.name}。${day.playing && day.speed > 1 ? '' : s.ev.say.map((x, i) => (s.ev.by[i] < 0 ? x : `${day.pals[s.ev.by[i]]}說，${x}`)).join('')}`; if (!day.over && $('said').textContent !== t) $('said').textContent = t; // 給讀螢幕軟體：幾點、在做什麼、說了什麼
+  const t = `${hhmm(s.ev.h)} ${s.ev.name}。${day.playing && day.speed > 1 ? '' : s.ev.say.map((x, i) => (s.ev.by.every((k) => k < 0) ? x : `${day.pals[s.ev.by[i]] || '你'}說，${x}`)).join('')}`; if (!day.over && $('said').textContent !== t) $('said').textContent = t; // 給讀螢幕軟體：幾點、在做什麼、說了什麼
 }
 function seek(e) { if (!e) return; const { day } = ui; day.t = day.playing ? Math.max(e.go, e.t - 0.6) : e.t + Math.min(1.6, (e.t1 - e.t) * 0.4); settleUntil = performance.now() + 1500; if (day.over) { day.over = null; return draw(), run(); } run(); }
 function visit(i) { const { today: T, day } = ui, list = T.events.filter((e) => e.level === i); if (!list.length) { const t = `今天不去${i === 5 ? '屋頂' : ` ${i + 1} 樓`}。`; if (!scene) return toast(t); $('said').textContent = t; return scene.poke(t); } if (!day.follow) { day.follow = true; draw(); } seek(list.find((e) => e.t > day.t + 0.7) || list[0]); } // 按樓層：跳到下一次在那一層的時候
@@ -275,7 +275,7 @@ const setPath = (path, v) => { const p = path.split('.'), last = p.pop(); let o 
 const isRange = (t) => t?.type === 'range' && !!t.dataset?.set;
 document.addEventListener('pointerdown', (e) => { if (isRange(e.target)) pull = { t: e.target, v0: e.target.value, k: ui.k, at: ui.day.t, before: J(D) }; }, true);
 document.addEventListener('input', (e) => {
-  const t = e.target, who = t.dataset?.pal; if (who) { days.pals[who] = nick(t.value, who); keepDays(); scene?.call(days.pals); return mark24(); } if (!isRange(t)) return; const path = t.dataset.set;
+  const t = e.target, who = t.dataset?.pal; if (who) { if (!e.isComposing && fits(t.value) !== t.value) t.value = fits(t.value); days.pals[who] = nick(t.value, who); keepDays(); scene?.call(days.pals); return mark24(); } if (!isRange(t)) return; const path = t.dataset.set;
   if (path === 'ui.k') { ui.playing = false; ui.k = t.value / 100; refresh(); scene?.update(sceneState()); return; }
   if (path === 'ui.hour') { ui.day.t = ui.today.when(+t.value); if (ui.day.over && !pull) { ui.day.over = null; draw(); } settleUntil = performance.now() + 1300; run(); return; }
   pull ??= { t, before: J(D) }; setPath(path, +t.value); refresh(); if (path.startsWith('pool')) scene?.update(sceneState());

@@ -29,6 +29,7 @@ const OUT = {
   len: (D, C) => `${n1(C.pool.len)} 公尺`, wide: (D, C) => `${n1(C.pool.w)} 公尺`, depth: (D) => `${D.pool.depth.toFixed(2)} 公尺`, hold: (D, C) => `${n0(C.pool.hold)} 噸`, cars: (D, C) => `${n0(C.pool.hold / 2)} 台`, water: (D, C) => `${n1(C.water)} 度`,
   heat: (D, C) => heatLine(C), step: (D, C, ui) => stepAt(ui.k, D.pool.kind).name, stepnote: (D, C, ui) => stepAt(ui.k, D.pool.kind).note, progress: (D, C, ui) => `${OUT.month(D, C, ui)}，${OUT.step(D, C, ui)}`, month: (D, C, ui) => `第 ${Math.max(1, Math.ceil(ui.k * BUILD_MONTHS))} 個月`,
   fit: (D, C) => wan(C.fit), stuff: (D, C) => wan(C.stuff), clock: (D, C, ui) => (ui.now ? hhmm(ui.now.hour) : ''), doing: (D, C, ui) => { const s = ui.now; return !s ? '' : s.riding ? `電梯往${s.riding[1] === 5 ? '屋頂' : ` ${LEVEL[s.riding[1]]}`}` : s.ev.name; }, when: (D, C, ui) => `${OUT.clock(D, C, ui)}，${OUT.doing(D, C, ui)}`, think: (D, C, ui) => (ui.now?.say ? `${ui.now.by < 0 ? '' : `${ui.day.pals[ui.now.by]}：`}${ui.now.say}` : '\u00a0'),
+  cap: (D, C, ui) => `第 ${ui.day.n + 1} 天，左起：${(ui.today?.events.find((e) => e.id === 'photo')?.line || [-1]).map((k) => ui.day.pals[k] || '我').join('、')}`,
   warm: (D, C, ui) => `${ui.vital ? ui.vital.water.toFixed(1) : ''} 度`, load: (D, C, ui) => `${ui.vital?.load ?? ''}%`, juice: (D, C, ui) => `${ui.vital?.power ?? ''}%`, rode: (D, C, ui) => `${ui.vital?.floors ?? 0} 層`, go: (D, C, ui) => (ui.day.playing ? '先停一下' : ui.day.over || ui.day.t >= (ui.today?.total ?? 1e9) - 0.05 ? '再過一天' : ui.day.t > 0.5 ? '繼續過' : '開始這一天'), pace: (D, C, ui) => `${ui.day.speed} 倍速`,
   group: (D, C, ui) => ({ garage: '車庫', ai: '工作', play: '影音', bed: '臥室', live: '客廳', pool: '屋頂' })[keyOf(D, ui.focus ?? 4)],
 };
@@ -105,7 +106,7 @@ export const PANELS = {
       <p class="think" data-out="think"></p>
       <div class="sum four">${stat(C.pool.area ? '池水' : '熱水', 'warm', D, C, ui)}${stat('機櫃在忙', 'load', D, C, ui)}${stat(T.crew.length ? '社交電量' : '你的電量', 'juice', D, C, ui)}${stat('電梯坐了', 'rode', D, C, ui)}</div></section>
     ${sec('換一種日子', `${seg('kind', 'kind', Object.entries(DAYS).map(([k, v]) => [k, v.name]), day.kind)}<p class="soft">${kind.note}</p>`)}
-    ${T.crew.length ? sec('今天的客人', `<div class="pals">${PALS.map((p, i) => `<label for="pal-${i}"><span><i style="background:${p.shirt}"></i>${p.job}</span><input id="pal-${i}" data-pal="${i}" value="${esc(day.pals[i])}" maxlength="6" autocomplete="off" spellcheck="false" enterkeyhint="done"></label>`).join('')}</div>`, '改成你朋友的名字，他們就會來。名字只記在這台裝置。') : ''}
+    ${T.crew.length ? sec('今天的客人', `<div class="pals">${PALS.map((p, i) => `<label for="pal-${i}"><span><i style="background:${p.shirt}"></i>${p.job}</span><input id="pal-${i}" data-pal="${i}" value="${esc(day.pals[i])}" maxlength="12" autocomplete="off" spellcheck="false" enterkeyhint="done"></label>`).join('')}</div>`, '改成你朋友的名字，他們就會來。名字只記在這台裝置。') : ''}
     ${hollow(D)}
     ${sec('今天的行程', `<ol class="list plan" id="plan">${E.map((e, i) => `<li><button id="ev-${i}" data-do="event" data-v="${i}"><time>${hhmm(e.h)}</time>${e.name}</button><span>${lv(e)}</span></li>`).join('')}</ol>`, '點一件，直接跳到那時候。')}
     ${day.had.length ? sec('拿過的稱號', `<ul class="medals">${day.had.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`, `住了 ${day.n + (day.over ? 1 : 0)} 天，拿到 ${day.had.length} 個，一共有 ${TITLE_COUNT} 個。換換家具、樓層或日子，會出現別的。`) : ''}
@@ -121,8 +122,8 @@ function track(T) {
 }
 // 一天結束：稱號、今天的數字、差一點點就怎樣
 function ending(D, C, ui) {
-  const T = ui.today, { title, v, was } = ui.day.over, tip = almost(T, ui.day.kind), bits = [`電梯坐了 ${v.floors} 層`, C.pool.area && T.events.some((e) => e.id === 'swim') ? `池水 ${n1(C.water)} 度` : '', T.left == null ? '' : T.left >= 0 ? `垃圾車剩 ${T.left.toFixed(1)} 秒` : `垃圾車差 ${(-T.left).toFixed(1)} 秒`, T.ups ? `停電 ${T.out} 分鐘` : '', T.cups ? `收了 ${T.cups} 個杯子` : ''].filter(Boolean), names = ui.day.pals;
-  const photo = ui.album ? `<figure class="pola"><img src="${ui.album}" width="960" height="720" alt="${names.map(esc).join('、')}和你在屋頂的合照"><figcaption>第 ${ui.day.n + 1} 天，${names.map(esc).join('、')}和我</figcaption></figure>${ui.nosave ? '' : '<button class="btn" id="album" data-do="album">存下這張</button>'}` : '';
+  const T = ui.today, { title, v, was } = ui.day.over, tip = almost(T, ui.day.kind), bits = [`電梯坐了 ${v.floors} 層`, C.pool.area && T.events.some((e) => e.id === 'swim') ? `池水 ${n1(C.water)} 度` : '', T.left == null ? '' : T.left >= 0 ? `垃圾車剩 ${T.left.toFixed(1)} 秒` : `垃圾車差 ${(-T.left).toFixed(1)} 秒`, T.ups ? `停電 ${T.out} 分鐘` : '', T.cups ? `收了 ${T.cups} 個杯子` : ''].filter(Boolean);
+  const photo = ui.album ? `<figure class="pola"><img src="${ui.album}" width="960" height="720" alt="你和三個朋友在屋頂的合照"><figcaption data-out="cap">${esc(val('cap', D, C, ui))}</figcaption></figure>${ui.nosave ? '' : '<button class="btn" id="album" data-do="album">存下這張</button>'}` : '';
   return `<div class="card">${photo}<p>今天的稱號</p><h3>${esc(title)}</h3><p>${bits.join('，')}。${was != null && was !== v.floors ? `上次電梯坐了 ${was} 層。` : ''}</p><div class="row"><button class="btn go" id="live-go" data-do="live">再過一天</button>${ui.day.over.next ? `<button class="btn" id="other" data-do="kind" data-v="${ui.day.over.next}">換${DAYS[ui.day.over.next].name}</button>` : ''}${tip ? `<button class="btn" id="tip" data-do="go" data-v="${tip[2]}" data-at="${tip[3] || ''}">${tip[1]}</button>` : ''}</div>${tip ? `<p>${tip[0]}</p>` : ''}</div>`;
 }
 export const fitted = (f, was, C) => `${nameOf(f)}裝好了，模擬花費從 ${wan(was)}變成 ${wan(C.total)}。`;

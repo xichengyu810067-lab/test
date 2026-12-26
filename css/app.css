@@ -210,7 +210,7 @@ main:has(.flat) .think{display:block}
 .pals label{display:grid;gap:4px;min-width:0}
 .pals span{display:flex;align-items:center;gap:6px;color:var(--soft);font:500 15px/1.3 var(--round)}
 .pals i{flex:none;width:12px;height:12px;border-radius:50%}
-.pals input{width:100%;height:46px;padding:0 12px;border:2px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);font:700 16px/1 var(--round)}
+.pals input{width:100%;height:46px;padding:0 9px;text-overflow:ellipsis;border:2px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);font:700 16px/1 var(--round)}
 .pals input:focus-visible{outline:3px solid var(--hotink);outline-offset:1px}
 .medals{display:flex;flex-wrap:wrap;gap:6px}
 .medals li{padding:7px 14px;border-radius:16px;background:var(--tint);font:500 15px/1.35 var(--round)}

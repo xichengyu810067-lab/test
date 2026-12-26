@@ -51,7 +51,7 @@ export class Day {
   seats(f, ...list) { return list.flatMap((t) => this.things(f).filter((i) => i.t === t).flatMap((i) => (SEATS[t] || [USE[t]]).map((u) => this.put({ f, i }, t, u)))); } // 這一層的每一個位子
   face([x, z], [a, b]) { return Math.atan2(a - x, b - z); }
   ring(f, c, n, { look = c, near = 0.8, far = 1.9, taken = [c] } = {}) { // 圍著一個點站 n 個人：不卡家具、看得到中間、隔開一個手臂。鏡頭從側面拍，所以盡量前後錯開，不要疊在一起
-    const nav = this.nav(f), out = [], all = []; for (let r = near; r <= far; r += 0.15) for (let i = 0; i < 24; i++) { const a = (i * TAU) / 24, p = [c[0] + Math.sin(a) * r, c[1] + Math.cos(a) * r], w = nav.cost(...p); if (w < 45 && nav.along(c, p)[1] < 45) all.push([p, (w - 1) * 0.7 + Math.abs(r - near - 0.3) * 0.6]); }
+    const nav = this.nav(f), out = [], all = []; for (let r = near; r <= far; r += 0.15) for (let i = 0; i < 24; i++) { const a = (i * TAU) / 24, p = [c[0] + Math.sin(a) * r, c[1] + Math.cos(a) * r], w = nav.cost(...p), g = w < 45 ? nav.along(c, p)[1] : 400; if (g < 400) all.push([p, (w - 1) * 0.7 + Math.abs(r - near - 0.3) * 0.6 + (g < 45 ? 0 : 14)]); } // 要擠過去才到得了的地方，真的沒位子才站
     for (let k = 0; k < n; k++) { let b = null; for (const [p, v] of all) { let s = v; for (const q of [...taken, ...out.map((o) => o.s)]) { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); s += (d < 0.58 ? 30 : Math.max(0, 0.95 - d) * 1.5) + Math.max(0, 0.55 - Math.abs(wide(p) - wide(q))) * 5; } if (!b || s < b.s) b = { p, s }; } const p = b ? b.p : [c[0] + (k - 1) * 0.3, c[1] + 0.6 + k * 0.3]; out.push({ f, s: p, y: 0, h: 0, r: this.face(p, look) }); } return out;
   }
   row(f, n, gap = 0.64, gate = -9) { // 找一塊空地排成一排，面向鏡頭。gate：泳池爬梯在哪，不要站在它後面
