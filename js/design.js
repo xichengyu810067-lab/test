@@ -12,7 +12,7 @@ const num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? Mat
 const pick = (v, list, d) => (list.includes(v) ? v : d);
 
 export const LIMITS = {
-  landPrice: [15, 300, 1], rc: [12, 40, 0.5], len: [4, 12, 0.5], w: [2, 4.4, 0.1], depth: [1, 1.2, 0.05],
+  landPrice: [15, 300, 1], rc: [12, 40, 0.5], len: [4, 12, 0.5], w: [2, 4.4, 0.1], depth: [1, 1.2, 0.05], temp: [10, 42, 1], tub: [34, 43, 1],
   have: [0, 5000, 50], years: [1, 25, 1], ret: [0, 8, 0.5], grow: [0, 8, 0.5],
 };
 
@@ -46,7 +46,7 @@ export function clean(x) {
   return {
     v: 1, at: num(x.at, 0, 1e14, 0), size, area, landPrice: x.landPrice == null ? null : num(x.landPrice, L.landPrice[0], L.landPrice[1], null),
     zone: pick(x.zone, A.areas.find((a) => a.id === area).zones, typicalZone(area)), rc: num(x.rc, L.rc[0], L.rc[1], d.rc), order, style: pick(x.style, Object.keys(STYLES), 'warm'), grade: pick(x.grade, Object.keys(A.grades), 'mid'), racks: pick(x.racks, RACKS, 2),
-    pool: { kind, len: num(p.len, L.len[0], L.len[1], 6), depth: num(p.depth, L.depth[0], L.depth[1], 1.2), ...(p.w > 0 && { w: num(p.w, L.w[0], L.w[1], 2) }) }, later: DEFAULT_ORDER.filter((f) => Array.isArray(x.later) && x.later.includes(f)), items,
+    pool: { kind, len: num(p.len, L.len[0], L.len[1], 6), depth: num(p.depth, L.depth[0], L.depth[1], 1.2), ...(p.w > 0 && { w: num(p.w, L.w[0], L.w[1], 2) }), ...Object.fromEntries(['temp', 'tub'].filter((k) => Number.isFinite(p[k])).map((k) => [k, Math.round(num(p[k], ...L[k].slice(0, 2)))])) }, later: DEFAULT_ORDER.filter((f) => Array.isArray(x.later) && x.later.includes(f)), items,
     money: { have: num(m.have, ...L.have.slice(0, 2), d.money.have), years: num(m.years, ...L.years.slice(0, 2), d.money.years), ret: num(m.ret, ...L.ret.slice(0, 2), d.money.ret), grow: num(m.grow, ...L.grow.slice(0, 2), d.money.grow) }, done, kept,
   };
 }

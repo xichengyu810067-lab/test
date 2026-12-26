@@ -12,20 +12,33 @@ export const DECK_Y = 5 * FH + TANK;
 // ---------- 水 ----------
 const waterShader = (side) => new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, side: THREE.DoubleSide,
-  uniforms: { t: { value: 0 }, night: { value: 0 }, h: { value: 1.2 } },
+  uniforms: { t: { value: 0 }, night: { value: 0 }, h: { value: 1.2 }, w: { value: 0 } }, // w：多熱，-1 是冰的，1 是溫泉
   vertexShader: `varying vec3 p;void main(){vec4 w=modelMatrix*vec4(position,1.);p=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-  fragmentShader: `varying vec3 p;uniform float t,night,h;
+  fragmentShader: `varying vec3 p;uniform float t,night,h,w;
+    vec3 warm(vec3 c){return mix(mix(c,vec3(.33,.60,.88),max(0.,-w)*.6),vec3(.60,.88,.76),max(0.,w)*.55);}
     float net(vec2 q){float v=0.,a=1.;mat2 m=mat2(.8,.6,-.6,.8);for(int i=0;i<4;i++){q=m*q*1.32+vec2(t*.16,-t*.13);v+=a*(1.-abs(sin(q.x+1.3*sin(q.y*.8+t*.35))));a*=.62;}return v;}
     void main(){
       ${side
     ? `float d=clamp((${DECK_Y.toFixed(2)}-p.y)/h,0.,1.);float c=pow(net(vec2((p.x+p.z)*1.5,p.y*.9-t*.1))*.44,5.);
-      vec3 col=mix(vec3(.16,.74,.74),vec3(.02,.36,.44),d);col+=vec3(.5,.9,.85)*c*(1.-d)*.8;col*=mix(1.,1.45,night);gl_FragColor=vec4(col,.74);`
+      vec3 col=mix(vec3(.16,.74,.74),vec3(.02,.36,.44),d);col+=vec3(.5,.9,.85)*c*(1.-d)*.8;col=warm(col)*mix(1.,1.45,night);gl_FragColor=vec4(col,.74);`
     : `float c=pow(net(p.xz*1.55)*.44,5.);vec3 col=mix(vec3(.05,.56,.62),vec3(.20,.80,.78),smoothstep(.2,1.5,net(p.xz*.5)*.6));
-      col+=vec3(.75,1.,.95)*c*mix(.85,.6,night);col*=mix(1.,1.4,night);gl_FragColor=vec4(col,.84);`}
+      col+=vec3(.75,1.,.95)*c*mix(.85,.6,night);col=warm(col)*mix(1.,1.4,night);gl_FragColor=vec4(col,.84);`}
       #include <colorspace_fragment>
     }`,
 });
 export const water = { top: waterShader(false), side: waterShader(true) };
+// 水夠熱就冒煙。一團一團往上飄、變大、變淡，全部交給顯示卡算。k：多濃
+const steamShader = () => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, uniforms: { t: water.top.uniforms.t, night: water.top.uniforms.night, k: { value: 0 }, H: { value: 800 } },
+  vertexShader: `attribute float seed;uniform float t,k,H;varying float a;void main(){float c=fract(t*.09+seed*7.31);vec3 p=position;p.y+=c*1.7;p.x+=sin(t*.5+seed*40.)*.2*c+c*.22;p.z+=cos(t*.4+seed*23.)*.2*c;
+    vec4 m=modelViewMatrix*vec4(p,1.);a=k*smoothstep(0.,.18,c)*(1.-c)*(1.-c);gl_PointSize=projectionMatrix[1][1]*H*.5*(.6+1.3*c)/-m.z;gl_Position=projectionMatrix*m;}`,
+  fragmentShader: 'varying float a;uniform float night;void main(){float s=max(0.,1.-length(gl_PointCoord-.5)*2.);gl_FragColor=vec4(mix(vec3(1.),vec3(.78,.88,.9),night),min(1.,a*s*s*1.35));\n#include <colorspace_fragment>\n}',
+});
+const steam = { pool: steamShader(), tub: steamShader() }, V2 = new THREE.Vector2();
+function mist(w, d, n, mat) {
+  const g = new THREE.BufferGeometry(), P = [], s = []; for (let i = 0; i < n; i++) { const a = (i * 0.618034) % 1, b = (i * 0.754878 + 0.37) % 1; P.push((a - 0.5) * w, 0, (b - 0.5) * d); s.push((i * 0.41421 + 0.13) % 1); }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('seed', new THREE.Float32BufferAttribute(s, 1)); const m = new THREE.Points(g, mat); m.frustumCulled = false; m.renderOrder = 4; m.onBeforeRender = (r) => { mat.uniforms.H.value = r.getDrawingBufferSize(V2).y; }; return m;
+}
 
 const mesh = (g, m) => { const x = new THREE.Mesh(g, m); x.castShadow = x.receiveShadow = true; return x; };
 const group = (...k) => { const g = new THREE.Group(); g.add(...k.filter(Boolean)); return g; };
@@ -156,9 +169,10 @@ function makeLevel(floor, fr, S, items, racks, side) {
 }
 
 export function spawn(i, S) {
-  const g = build(i.t, S); g.position.set(i.x, 0, i.z); g.rotation.y = (i.r * Math.PI) / 180; g.userData.item = i; return g;
+  const g = build(i.t, S); g.position.set(i.x, 0, i.z); g.rotation.y = (i.r * Math.PI) / 180; g.userData.item = i; if (i.t === 'hottub') { const m = mist(1.3, 1.3, 14, steam.tub); m.position.y = 0.95; g.add(m); } return g;
 }
-export function setLoose(L, items, S) { L.loose.clear(); for (const i of items) L.loose.add(spawn(i, S)); }
+const unload = (g) => { for (const n of g.children) for (const m of n.children) if (m.isPoints) m.geometry.dispose(); g.clear(); };
+export function setLoose(L, items, S) { unload(L.loose); for (const i of items) L.loose.add(spawn(i, S)); }
 
 // ---------- 泳池層與屋頂 ----------
 function makeRoof(fr, S, pool, items) {
@@ -184,6 +198,10 @@ function makeRoof(fr, S, pool, items) {
     const sideL = wallPatch('z', x0 + 0.01, z0, z1, bot, top - 0.1, water.side), sideF = wallPatch('x', z0 - 0.02, x0, x1, bot, top - 0.1, water.side, true); for (const m of [sideL, sideF]) { m.receiveShadow = false; m.renderOrder = 1; } water.side.uniforms.h.value = dep; body.add(surf, sideL, sideF);
     if (pool.kind === 'jet') { p.soft(x1 - x0 - 0.5, 0.42, 0.3, (x0 + x1) / 2, top - 0.42, z1 - 0.2, '#e9efed', 0.08); for (const s of [-1, 0, 1]) p.cyl(0.09, 0.09, 0.04, (x0 + x1) / 2 + s * 0.42, top - 0.28, z1 - 0.37, '#d9fffa', { rx: Math.PI / 2, layer: 'glow' }); }
     for (let i = 0; i < 4; i++) p.cyl(0.09, 0.09, 0.02, x1 - 0.02, bot + dep * 0.45, z0 + len * (i + 0.5) / 4, '#d9fffa', { rz: Math.PI / 2, layer: 'glow' }); for (const s of [-1, 1]) { p.rod(0.02, 0.9, x1 + 0.02, top + 0.2, z1 - 0.9 + s * 0.22, '#dfe6e4', { layer: 'shiny' }); p.rod(0.02, 0.34, x1 + 0.16, top + 0.64, z1 - 0.9 + s * 0.22, '#dfe6e4', { rz: Math.PI / 2, layer: 'shiny' }); }
+  }
+  if (wet) { // 熱的時候冒煙，冰的時候漂冰塊
+    R.mist = mist(x1 - x0 - 0.3, len - 0.3, Math.round(16 + (x1 - x0) * len * 1.6), steam.pool); R.mist.position.set((x0 + x1) / 2, top - 0.08, (z0 + z1) / 2); const q = new Pen(S), rnd = (n) => { const v = Math.sin(n * 91.7 + 7.3) * 43758.5453; return v - Math.floor(v); };
+    for (let i = 0, n = Math.round(5 + len); i < n; i++) { const s = 0.2 + rnd(i) * 0.24; q.soft(s, 0.2, s * (0.75 + rnd(i + 9) * 0.4), x0 + 0.3 + rnd(i + 3) * (x1 - x0 - 0.6), top - 0.2, z0 + 0.3 + ((i + 0.2 + rnd(i + 5) * 0.6) / n) * (len - 0.6), i % 3 ? '#eefaff' : '#d5effb', 0.05, { ry: rnd(i + 7) * 3, layer: i % 2 ? 'shiny' : 'matte' }); } R.ice = q.done(); body.add(R.mist, R.ice);
   }
   // 泳池旁的機電層：砂濾缸、泵浦、熱交換器、平衡水箱
   if (wet) { const ez = z1 + 0.55, eq = Math.max(1.2, d - z1 - 0.9); p.cyl(0.34, 0.34, 0.72, 0.75, 0.12, ez + 0.35, '#2f7f86'); p.ball(0.34, 0.75, 0.84, ez + 0.35, '#2f7f86', { sy: 0.5 }); p.box(0.55, 0.42, 0.5, 1.6, 0.08, ez + 0.3, '#3c4948'); p.cyl(0.13, 0.13, 0.42, 1.6, 0.58, ez + 0.3, '#ff5b3a', { rz: Math.PI / 2 });
@@ -215,7 +233,7 @@ function makeRoof(fr, S, pool, items) {
   R.group.add(R.slab, R.tub, R.rim, R.tiles, R.deck, R.ledge, R.water, R.trim, R.rail, R.house, R.solar, R.core, R.stair, R.fixed, R.loose, R.lamp, R.lamp2, R.frame, R.scaffold); for (const s of Object.values(R.side)) R.group.add(s.full, s.cut);
   R.group.position.y = R.y; return R;
 }
-export function setRoofLoose(R, items, S) { R.loose.clear(); for (const i of items) { const g = spawn(i, S); g.position.y = TANK; R.loose.add(g); } }
+export function setRoofLoose(R, items, S) { unload(R.loose); for (const i of items) { const g = spawn(i, S); g.position.y = TANK; R.loose.add(g); } }
 
 // ---------- 基地 ----------
 function makeSite(fr, S, pool, lot0) { // lot0 = {w, d, front}：右邊貼近地界，多出來的寬度都留在左邊當側院
@@ -257,12 +275,15 @@ export class House {
     // 電梯車廂
     p = new Pen(S); const cx = 0; p.box(1.16, 0.06, 1.2, cx, 0, 0, S.metal); p.box(1.16, 0.06, 1.2, cx, 2.14, 0, S.metal); p.box(0.03, 2.1, 1.16, 0.56, 0.04, 0, S.wood); p.box(1.1, 0.02, 1.1, cx, 2.11, 0, '#fff3d6', { layer: 'glow' }); for (const z of [-0.58, 0.58]) p.box(1.14, 2.08, 0.015, cx, 0.05, z, '#fff', { layer: 'glass' });
     this.car = p.done(); this.car.position.set(fr.f + SHAFT / 2, 0, (fr.stair + fr.lift) / 2);
-    this.pipe = new THREE.Group(); this.makePipe(); this.root.add(this.site.group); this.body.add(this.roof.group, this.car, this.pipe, ...this.levels.map((l) => l.group)); this.settle(); this.show();
+    this.pipe = new THREE.Group(); this.makePipe(); this.root.add(this.site.group); this.body.add(this.roof.group, this.car, this.pipe, ...this.levels.map((l) => l.group)); this.settle(); this.show(); this.temper();
   }
   reorder(order) { const was = new Map(this.levels.map((l) => [l.floor, l.group.position.y])); this.order = ['garage', ...order]; this.levels = this.order.map((k) => this.levels.find((l) => l.floor === k)); this.levels.forEach((l, i) => { l.lift = was.get(l.floor) - this.baseY(i); }); this.settle(); this.show(); }
   setSite(lot, pool) { this.site.group.parent && wipe(this.site.group); this.site = makeSite(this.fr, this.S, pool, lot); this.root.add(this.site.group); this.show(); }
+  temper(w, tub) { // 水溫：顏色、煙和冰塊跟著變
+    if (w != null) this.heat = [w, tub]; const [a, b] = this.heat || [28, 41], c = (v) => Math.min(1, Math.max(0, v)); water.top.uniforms.w.value = water.side.uniforms.w.value = a > 28 ? c((a - 28) / 12) : -c((22 - a) / 10); steam.pool.uniforms.k.value = c((a - 30) / 9); steam.tub.uniforms.k.value = c((b - 32) / 9); if (this.roof?.mist) { this.roof.mist.visible = a > 30; this.roof.ice.visible = a <= 12; }
+  }
   setRacks(n) { const l = this.levels.find((x) => x.floor === 'ai'); l.fixed.clear(); for (const i of fixedItems('ai', this.fr, n)) l.fixed.add(spawn(i, this.S)); }
-  setPool(pool, items) { wipe(this.roof.group); this.roof = makeRoof(this.fr, this.S, pool, items); this.body.add(this.roof.group); this.settle(); this.show(); this.lights(this.night); }
+  setPool(pool, items) { wipe(this.roof.group); this.roof = makeRoof(this.fr, this.S, pool, items); this.body.add(this.roof.group); this.settle(); this.show(); this.temper(); this.lights(this.night); }
   setItems(floor, items) { if (floor === 'pool') setRoofLoose(this.roof, items, this.S); else setLoose(this.levels.find((l) => l.floor === floor), items, this.S); }
   itemNode(id) { const l = this.level(this.focus ?? 0); return l.loose.children.find((g) => g.userData.item.id === id); }
   // 樓層一層一層落下來；q 從 0 到 1

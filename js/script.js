@@ -3,7 +3,7 @@ import { FLOORS, poolBox } from './plan.js';
 import { Day } from './day.js';
 import { gapTo } from './catalog.js';
 import { A } from './cost.js';
-import { ZH, NUM, WARM, VIEW, pick, floor, ping, door, out, tables } from './bits.js';
+import { ZH, NUM, WARM, VIEW, pick, floor, ping, door, out, tables, boiler } from './bits.js';
 import { before, party, after } from './party.js';
 
 // ---------- 一件一件的事 ----------
@@ -32,7 +32,7 @@ function gym(d, h) {
   const [pose, prop, say] = { treadmill: ['run', null, `跑了三公里，還在${f}。`], powerrack: ['press', 'bar', '今天練上半身。下半身交給電梯。'], dumbbell: ['curl', 'bell', '最後一下。騙人的。'], mat: ['yoga', null, '伸展。主要是站不穩。'] }[at.t]; return { id: 'gym', h, m: 45, name: '運動', at, pose, prop, wear: 'gym', towel: 1, secs: 4.4, say };
 }
 function swim(d, h) { // 傍晚游泳：機房的熱、夕陽、泳池都在這一幕
-  const { D, C, fr } = d, q = poolBox(fr, D.pool), w = C.water, feel = w >= 32 ? '這是泳池還是溫泉？' : w >= WARM ? '剛剛好。機櫃辛苦了。' : w >= 20 ? '深呼吸，慢慢下。' : '靈魂先上岸了。', base = { id: 'swim', h, m: 50, gain: w < 20 ? 12 : w < 32 ? 6 : -4, bring: 'duck', on: 'robe', keep: { warm: w } };
+  const { D, C, fr } = d, q = poolBox(fr, D.pool), w = C.water, feel = w >= 39 ? '游到一半，人快熟了。' : w >= 32 ? '這是泳池還是溫泉？' : w >= WARM ? `剛剛好。${boiler(d)}辛苦了。` : w >= 20 ? '深呼吸，慢慢下。' : '靈魂先上岸了。', base = { id: 'swim', h, m: 50, gain: w < 20 ? 12 : w < 32 ? 6 : -4, bring: 'duck', on: 'robe', keep: { warm: w } };
   if (!q) { const at = d.first('hottub', 'lounger', 'outsofa'); return !at ? { ...base, name: '看夕陽', bring: null, at: d.spot({ f: 'pool', s: [[1.2, 5]], r: -90 }), pose: 'stand', on: 'day', secs: 6, say: ['沒有水，曬夕陽也算。', VIEW[D.area]] } : at.t === 'hottub' ? { ...base, name: '泡按摩浴缸', at, pose: 'soak', wear: 'bath', wet: 1, secs: 7, say: [`${Math.round(w)} 度，慢慢燉。`, VIEW[D.area], '說要起來，說三次了。'] } : { ...base, name: '看夕陽', bring: null, at, pose: at.t === 'lounger' ? 'sun' : 'lounge', on: 'day', secs: 7, say: ['沒有水，曬夕陽也算。', VIEW[D.area]] }; }
   const cx = (q.x0 + q.x1) / 2, side = [[q.x1 + 0.42, q.z1 - 0.9]]; if (D.pool.kind === 'jet') return { ...base, name: '頂樓游泳', at: d.spot({ f: 'pool', s: side, p: [cx, Math.max(q.z0 + 1.1, q.z1 - 1.9)], r: 0 }), pose: 'crawl', sink: -0.09, wear: 'swim', wet: 1, secs: 8.5, say: [feel, '游了 500 公尺，前進 0 公尺。', VIEW[D.area]] };
   const a = Math.min(0.4, (q.w - 1.2) / 2.6), laps = { x: cx, z0: q.z0 + 0.95 + a, z1: Math.max(q.z0 + 1.2 + a, q.z1 - 0.95 - a), a, v: 1.9 }, P = 2 * (laps.z1 - laps.z0) + 6.283 * a; laps.n = Math.max(1, Math.round((8.5 * laps.v) / P)); // 游整數圈，停下來剛好在梯子旁
@@ -57,7 +57,7 @@ function outage(d, h) { // 停電：機房靠 UPS 撐，機櫃越多撐越短
   return { id: 'outage', h, m: Math.min(90, out), name: '停電', at, pose: 'fan', prop: 'card', secs: 8.4, dark: (k) => (k < 0.06 ? k / 0.06 : k > 0.84 ? Math.max(0, 1 - (k - 0.84) / 0.12) : 1), keep: { ups, out }, say: ['停電了。訓練剛好跑到 97%。', '冷氣停了，你來。', `UPS 還能撐${ups > 90 ? '很久' : ` ${ups} 分鐘`}。`, ok ? '電來了。訓練沒斷。' : `電來了，晚了 ${out - ups} 分鐘。還好有存檔。`] };
 }
 function drift(d, h) { // 晚上漂在水面上
-  const { D, C, fr } = d, q = poolBox(fr, D.pool); if (!q || C.water < 20) { const at = d.first('hottub', 'lounger', 'outsofa'); return at && { id: 'drift', h, m: 40, name: at.t === 'hottub' ? '泡在星星底下' : '看星星', at, pose: at.t === 'hottub' ? 'soak' : at.t === 'lounger' ? 'sun' : 'lounge', wear: at.t === 'hottub' ? 'bath' : 'sleep', wet: at.t === 'hottub', secs: 7, gain: 6, say: [at.t === 'hottub' ? '41 度，慢慢燉。' : q ? '水太冷，看就好。' : '星星不多，剛好數得完。', '腦袋 0 件事。'] }; }
+  const { D, C, fr } = d, q = poolBox(fr, D.pool); if (!q || C.water < 20) { const at = d.first('hottub', 'lounger', 'outsofa'); return at && { id: 'drift', h, m: 40, name: at.t === 'hottub' ? '泡在星星底下' : '看星星', at, pose: at.t === 'hottub' ? 'soak' : at.t === 'lounger' ? 'sun' : 'lounge', wear: at.t === 'hottub' ? 'bath' : 'sleep', wet: at.t === 'hottub', secs: 7, gain: 6, say: [at.t === 'hottub' ? `${Math.round(C.tub)} 度，慢慢燉。` : q ? '水太冷，看就好。' : '星星不多，剛好數得完。', '腦袋 0 件事。'] }; }
   return { id: 'drift', h, m: 40, name: '夜裡漂浮', at: d.spot({ f: 'pool', s: [[q.x1 + 0.42, q.z1 - 0.9]], p: [(q.x0 + q.x1) / 2, q.z0 + q.len * 0.55], r: 180 }), pose: 'float', sink: -0.13, on: 'robe', bring: 'duck', wear: 'swim', wet: 1, secs: 8.4, gain: 6, say: pick(d, ['冰箱還有什麼？', '明天要幹嘛？', '⋯⋯', '腦袋 0 件事。'], ['漂到哪算哪。', '星星也沒在動。', '⋯⋯', '腦袋 0 件事。']) };
 }
 function nap(d, h) { const at = d.near('lounger', 'recliner', 'outsofa', 'sofa', 'sofabed'); return at && { id: 'nap', h, m: 80, name: '午睡', at, pose: at.t === 'lounger' ? 'sun' : 'lounge', wear: 'sleep', secs: 5, gain: 15, say: pick(d, ['本來只想躺五分鐘。', '二十分鐘，頂多兩小時。'], ['夢到自己在上班。', '嚇醒，再睡。']) }; }
@@ -74,7 +74,7 @@ export const DAYS = {
 const LOAD = [[0, 98], [6, 95], [8, 95], [8.2, 24], [8.9, 24], [9.1, 72], [12.3, 72], [12.6, 38], [13.4, 38], [13.6, 82], [18, 82], [18.3, 34], [22.4, 34], [22.7, 98], [30, 98]]; // 機櫃整天在忙什麼
 export function vitals(d, s) {
   const h = s.hour, c = (v) => Math.min(1, Math.max(0, v)), i = Math.max(1, LOAD.findIndex(([a]) => a > h)), [h0, a] = LOAD[i - 1], [h1, b] = LOAD[i], load = Math.round(Math.min(100, a + (b - a) * c((h - h0) / (h1 - h0)) + 2 * Math.sin(h * 9))), gain = d.events.reduce((n, e) => n + e.gain * c((s.t - e.t) / (e.t1 - e.t)), 0);
-  return { water: poolBox(d.fr, d.D.pool) ? d.C.water - 1.2 * (1 - c((h - 6) / 11.33)) : d.C.water, load, power: Math.round(Math.min(100, Math.max(1, d.power - (d.power / 17) * (h - d.start) * 0.98 + gain))), ...d.tally(s.t) };
+  return { water: poolBox(d.fr, d.D.pool) && d.C.heat.auto ? d.C.water - 1.2 * (1 - c((h - 6) / 11.33)) : d.C.water, load, power: Math.round(Math.min(100, Math.max(1, d.power - (d.power / 17) * (h - d.start) * 0.98 + gain))), ...d.tally(s.t) };
 }
 
 // ---------- 今天的稱號：從上面往下，挑第一個還沒拿過的 ----------
@@ -82,7 +82,7 @@ const sleepsOn = (d) => d.events[0].f, count = (d, ...t) => t.reduce((n, x) => n
 const TITLES = [
   ['派對主揪', (d, k) => k === 'party'], ['把最高分讓出去的人', (d, k) => k === 'party' && d.beaten], ['一片都沒吃到的烤肉師傅', (d, k) => k === 'party' && d.grill], ['民宿老闆', (d, k) => k === 'party' && d.stay >= 0], ['火鍋店店長', (d, k) => k === 'party' && d.soup], ['甜甜圈救生員', (d, k) => k === 'party' && d.dip === 'pool'], ['沒有人敢下水的泳池主人', (d, k) => k === 'party' && d.dip === 'cold'], ['四人份的泡湯老闆', (d, k) => k === 'party' && d.dip === 'tub'], ['隔音測試員', (d, k) => k === 'party'],
   ['颱風夜守門員', (d, k) => k === 'storm' && d.ups >= d.out], ['還好有存檔的人', (d, k) => k === 'storm' && d.ups < d.out], ['耍廢示範戶', (d, k) => k === 'lazy'], ['星空套房唯一住客', (d) => sleepsOn(d) === 'pool'], ['機櫃的室友', (d) => sleepsOn(d) === 'ai'], ['跟車一起充電的人', (d) => sleepsOn(d) === 'garage'], ['在自己家露營的人', (d) => d.bed.bag],
-  ['電玩店老闆', (d) => count(d, 'arcade') > 1], ['室內森林園長', (d) => count(d, 'plant', 'planter') >= 14], ['28 度水溫控', (d) => d.C.pool.area > 0 && Math.abs(d.C.water - 28) < 0.5], ['私人湯屋老闆', (d) => d.C.pool.area > 0 && d.C.water >= 32], ['冬泳隊隊長', (d, k) => d.C.pool.area > 0 && d.C.water < 20 && k === 'normal'],
+  ['電玩店老闆', (d) => count(d, 'arcade') > 1], ['室內森林園長', (d) => count(d, 'plant', 'planter') >= 14], ['28 度水溫控', (d) => d.C.pool.area > 0 && Math.abs(d.C.water - 28) < 0.5], ['人體溫泉蛋', (d) => d.C.pool.area > 0 && d.C.water >= 39], ['私人湯屋老闆', (d) => d.C.pool.area > 0 && d.C.water >= 32], ['冰桶挑戰終身會員', (d) => d.C.pool.area > 0 && d.C.water <= 13], ['冬泳隊隊長', (d, k) => d.C.pool.area > 0 && d.C.water < 20 && k === 'normal'],
   ['動線大師', (d, k, v) => k === 'normal' && v.floors <= 20], ['電梯公司 VIP', (d, k, v) => k === 'normal' && v.floors >= 28], ['原地前進冠軍', (d, k) => k === 'normal' && d.D.pool.kind === 'jet'], ['泡湯派掌門', (d) => d.D.pool.kind === 'none' && count(d, 'hottub') > 0], ['垃圾車金牌跑者', (d, k) => k === 'normal' && d.left >= 0], ['只看過垃圾車背影的人', (d, k) => k === 'normal' && d.left < 0],
   ['電玩高分保持人', (d) => d.toy === 'arcade'], ['只會彈一首的人', (d) => d.toy === 'piano'], ['列印機監工', (d) => d.toy === 'printer'], ['擦車比騎車久的人', (d) => d.toy === 'bike'], ['書照顏色排的人', (d) => d.toy === 'shelf'], ['跟植物聊天的人', (d) => d.toy === 'planter'], ['準時關燈的人', () => true],
 ];
@@ -96,7 +96,7 @@ function swapped(d) { // 真的把兩層樓對調，各過一天看看，挑電�
 export function almost(d, kind) {
   const { D, C } = d, list = [], wet = C.pool.area > 0, v = d.tally(d.total), low = Math.floor((30 - { s: 17, m: 18, l: 19 }[D.size]) / 3.4);
   if (kind === 'storm' && d.ups < d.out) return ['機櫃少一點，停電可以撐更久。', '去換機櫃', 'plan', 'racks-1']; if (kind === 'normal' && d.left < 0) list.push(d.ate === 'pool' ? ['屋頂的晚餐很香，就是離垃圾車最遠。客餐廚裝好會近一點。', '去裝客餐廚', 'fit', 'now-live'] : [`晚餐在${ZH[low]}以下吃，就追得到垃圾車。`, '去換樓層', 'plan']);
-  if (d.bed.bag) list.push(['睡袋很有氣氛。床比較有彈性。', '去擺一張床', 'furnish', 'bed']); if (kind !== 'storm' && wet && C.water < WARM && D.racks < 4) list.push(['機櫃多一點，池水會更暖。', '去換機櫃', 'plan', 'racks-1']); if (kind !== 'storm' && kind !== 'party' && !d.toy) list.push(['看了一下午的牆。', '去擺點好玩的', 'furnish', 'play']);
+  if (d.bed.bag) list.push(['睡袋很有氣氛。床比較有彈性。', '去擺一張床', 'furnish', 'bed']); if (kind !== 'storm' && wet && C.water < WARM) list.push(['池水想幾度，自己調就好。', '去調水溫', 'plan', 'poolTemp']); if (kind !== 'storm' && kind !== 'party' && !d.toy) list.push(['看了一下午的牆。', '去擺點好玩的', 'furnish', 'play']);
   if (kind === 'party') { if (!d.all('arcade').length && !d.all('piano').length) list.push(['擺一台電玩機台，朋友就會來破你的紀錄。', '去擺機台', 'furnish', 'play']); if (!d.all('sofabed').length) list.push(['有一張沙發床，就會有人剛好錯過末班車。', '去擺沙發床', 'furnish', 'play']); if (!d.all('bbq').length) list.push(['屋頂擺一個戶外廚房，就能烤肉。', '去擺戶外廚房', 'furnish', 'pool']); }
   const own = list.length, k = d.n % (own + 1); if (own && k < own) return list[k]; // 換樓層會不會更省力，要把好幾天重算一遍，輪到這一句才算
   const s = kind === 'normal' && (d.swap ??= swapped(d)); if (s && v.floors - s.v > 2) return [`今天電梯坐了 ${v.floors} 層。${FLOORS[s.a].name}和${gapTo(FLOORS[s.b].name)}對調，只要坐 ${s.v} 層。`, '去換樓層', 'plan']; return (kind === 'normal' && list[d.n % (own || 1)]) || null;

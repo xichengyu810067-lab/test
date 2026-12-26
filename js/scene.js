@@ -36,6 +36,7 @@ export function createScene(el, hooks) {
       if (chg('pool')) { house.setPool(st.pool, st.items.pool); shadow = true; }
       if (chg('items') && !st.quiet) { for (const k of Object.keys(st.items)) if (J(was.items[k]) !== J(st.items[k])) house.setItems(k, st.items[k]); shadow = true; }
     }
+    if (first || chg('warm') || chg('tub')) house.temper(st.warm, st.tub);
     if (first || chg('lot') || st.stage === 'land') house.sitePool = J(st.pool);
     if (stage || focus) {
       house.focus = st.focus; const a = prevFocus, b = st.focus;
@@ -58,10 +59,10 @@ export function createScene(el, hooks) {
   view.who = (ray) => { if (!life?.on) return false; let b = null; [life.me, ...life.pals].forEach(({ root }, i) => { if (!root.visible) return; const p = root.position.clone(); p.y += 0.8; const d = ray.ray.distanceToPoint(p); if (d < (b ? b.d : 0.75)) b = { d, i }; }); if (!b) return false; hooks.poke?.(b.i - 1); return true; }; // -1 是自己，0 到 2 是朋友
   // 大合照：擺回拍照那一刻，用另一台相機拍一張，再擺回現在。都在同一格裡做完，畫面不會閃
   function photo(day) {
-    const e = day.events.find((x) => x.id === 'photo'), now = life?.s, r = view.renderer; if (!life?.on || !e || !now) return null; life.act(day.at(e.t + (e.t1 - e.t) * 0.7), 0, true);
+    const e = day.events.find((x) => x.id === 'photo'), now = life?.s, r = view.renderer; if (!life?.on || !e || !now) return null; const small = Math.min(r.domElement.width, (r.domElement.height * 4) / 3) < 960; if (small) r.setDrawingBufferSize(960, 720, 1); life.act(day.at(e.t + (e.t1 - e.t) * 0.7), 0, true);
     const c = document.createElement('canvas'), src = r.domElement, W = src.width, H = src.height, cw = Math.min(W, (H * 4) / 3), ch = (cw * 3) / 4, z = e.spots.reduce((n, p) => n + p[1], 0) / e.spots.length, x = e.spots[0][0], far = Math.max(2.3, x - 0.3), to = new THREE.Vector3(x, house.floorY(5) + 1.34, z), cam = new THREE.PerspectiveCamera((2 * Math.atan((1.5 * H) / ch / far) * 180) / Math.PI, W / H, 0.1, 400); // 相機架在屋頂另一邊，隔著泳池拍
     cam.position.set(x - far, to.y + 0.12, z); cam.lookAt(to); if (life.deco) life.deco.halo.material.opacity *= 0.3; r.shadowMap.needsUpdate = true; r.render(view.scene, cam); c.width = 960; c.height = 720; const g = c.getContext('2d'), sky = g.createLinearGradient(0, 0, 0, 720); sky.addColorStop(0, view.look.a); sky.addColorStop(1, view.look.b); g.fillStyle = sky; g.fillRect(0, 0, 960, 720); g.drawImage(src, (W - cw) / 2, (H - ch) / 2, cw, ch, 0, 0, 960, 720);
-    life.act(now, 0, true); r.shadowMap.needsUpdate = true; r.render(view.scene, view.cam); return c;
+    if (small) r.setDrawingBufferSize(view.w, view.h, view.sharp()); life.act(now, 0, true); r.shadowMap.needsUpdate = true; r.render(view.scene, view.cam); return c; // 畫面比照片小的時候（手機），先放大再拍，拍完縮回來
   }
   return { update, view, house, photo, talker: () => life?.talker() ?? -1, call: (names) => { if (life) { life.names = names; life.words = null; life.talk(); } }, act: (s, dt, snap) => { life?.act(s, dt, snap); life?.pace(dt); }, poke: (t, who) => life?.poke(t, who), pause: () => life?.pace(0), home: () => { if (was) pose(was); }, nudge(id, x, z, r) { const n = house.itemNode(id); if (n) { n.position.x = x; n.position.z = z; n.rotation.y = (r * Math.PI) / 180; view.dirty(true); } }, settled(items, floor) { was.items[floor] = JSON.parse(J(items)); }, THREE, FH, TANK };
 }

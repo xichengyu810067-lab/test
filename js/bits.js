@@ -3,3 +3,4 @@ export const ZH = ['一樓', '二樓', '三樓', '四樓', '五樓', '屋頂'], 
 export const pick = (d, ...list) => list[d.n % list.length], floor = (d, f) => ZH[d.lv(f)], ping = (d) => Math.round(d.C.floor);
 export const VIEW = { z14: '球場燈亮了，今天有比賽。', z13: '火車過去了。你不用趕。', nt: '路很寬，車很少，你很閒。', sn: '以前這裡停飛機，現在停你。', z7: '看得到百貨。先不要看。', bz: '大坑在那邊。明天再爬。', old: '聞到宵夜了。還不到六點。', tp: '山很近。早起很遠。', sl: '夕陽免費，風也免費。' }; // 傍晚在屋頂看到什麼
 export const door = (d) => d.spot({ f: 'garage', s: [[d.fr.f + 0.9, 0.7]], r: 180 }), out = (d) => [d.fr.f + 0.9, -1.3], tables = ['dining', 'island', 'meet', 'outdining', 'outsofa', 'sofa'];
+export const boiler = (d) => (d.C.heat.share < 0.5 ? '熱泵' : '機櫃'); // 池水主要是誰燒的

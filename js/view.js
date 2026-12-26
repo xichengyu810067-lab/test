@@ -41,7 +41,7 @@ export class View {
   dirty(shadow) { this.need = true; if (shadow) this.renderer.shadowMap.needsUpdate = true; this.wake(); }
   moved() { const d = new THREE.Vector3().subVectors(this.cam.position, this.ctl.target).normalize(); if (this.house.levels && this.house.walls(d)) this.renderer.shadowMap.needsUpdate = true; this.dirty(); }
   frame(t) {
-    this.raf = 0; if (this.renderer.getPixelRatio() !== this.sharp()) this.resize(); const busy = this.tweens.size > 0; if (this.rein) this.bound(); for (const w of [...this.tweens]) { const k = Math.min(1, (t - w.t) / w.d); w.f(ease(k)); if (k >= 1) { this.tweens.delete(w); w.done?.(); } this.need = true; }
+    this.raf = 0; if (this.renderer.getPixelRatio() !== this.sharp()) this.resize(); const busy = this.tweens.size > 0; if (this.rein) this.bound(); for (const w of [...this.tweens]) { const k = Math.min(1, Math.max(0, (t - w.t) / w.d)); w.f(ease(k)); if (k >= 1) { this.tweens.delete(w); w.done?.(); } this.need = true; }
     if (this.ctl.enableDamping && (!this.fly || this.fly.free)) this.ctl.update();
     const amb = this.alive(); if (amb && t - (this.ta || 0) > 40) { this.ta = t; this.house.tick((t - this.t0) / 1000); this.need = true; }
     if (this.need) { this.need = false; const a = performance.now(); this.renderer.render(this.scene, this.cam); this.place(); const ms = performance.now() - a; this.cost = (this.cost || 8) * 0.9 + ms * 0.1; if (this.cost > 45 && !busy) this.lazy = true; }

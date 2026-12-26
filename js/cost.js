@@ -30,7 +30,7 @@ export const A = {
   pool: { // base 固定費用、perM2 每平方公尺水面、beam 每噸重量的梁柱補強；tons 滿水總重（一體成型的那種照原廠）
     lane: { base: 150, perM2: 9 }, jet: { base: 270, perM2: 0, m3: 6.8, tons: 8.5 }, none: { base: 40, perM2: 0 }, beam: 2,
   },
-  warm: { cold: 17, nice: 28, hot: 41, perM2: 0.167, recover: 0.7 }, // 冬天沒加熱的池水幾度、機房的熱剛好夠時幾度、最熱幾度；每平方公尺水面要幾千瓦、機房的熱收得回幾成
+  warm: { cold: 17, nice: 28, hot: 41, perM2: 0.167, recover: 0.7, cop: 5, kwh: 5 }, // 冬天沒加熱的池水幾度、機房的熱剛好夠時幾度、最熱幾度；每平方公尺水面要幾千瓦、機房的熱收得回幾成、熱泵用一度電搬幾度的熱、一度電幾元
   ai: { // gear 機器、room 機房、kw 平常用多少電
     1: { name: '桌上型', gear: 50, room: 25, kw: 0.3 },
     2: { name: '四卡工作站', gear: 330, room: 100, kw: 1.5 },
@@ -60,7 +60,7 @@ function stuffOf(D, floor) { // 家具家電，含廚具和浴缸
 }
 
 export function compute(D) {
-  const fr = frame(D.size), lot = lotFor(D), price = D.landPrice ?? areaOf(D).mid, grade = A.grades[D.grade], ai = A.ai[D.racks], floor = fr.area / PING, floors = floor * 5, pool = poolFor(fr, D.pool);
+  const fr = frame(D.size), lot = lotFor(D), price = D.landPrice ?? areaOf(D).mid, grade = A.grades[D.grade], ai = A.ai[D.racks], floor = fr.area / PING, floors = floor * 5, pool = poolFor(fr, D.pool), heat = heatOf(D, pool, ai); if (heat.pump > 0.3) pool.cost += 10 + 3 * heat.pump; // 熱泵也要錢
   const land = lot.use * price, shell = floors * A.drip * D.rc, house = shell + (shell + A.lift + pool.cost) * A.design + A.survey;
   const rooms = ['garage', ...DEFAULT_ORDER].map((k) => { const off = D.later.includes(k), full = (floor - A.stairs - (k === 'garage' ? A.carBay : k === 'ai' ? A.aiRoom : 0)) * grade.fit, now = stuffOf(D, k); return { k, off, fit: off ? 0 : full, stuff: now, rest: off ? full + stuffOf({ ...D, later: [] }, k) - now : 0 }; }); // rest：把空著的這層裝好要多少
   const fit = sum(rooms, (r) => r.fit), stuff = sum(rooms, (r) => r.stuff) + stuffOf(D, 'pool') + A.appliances;
@@ -68,7 +68,7 @@ export function compute(D) {
     { id: 'land', name: '土地', v: land }, { id: 'house', name: '蓋房子', v: house }, { id: 'lift', name: '電梯', v: A.lift }, { id: 'pool', name: pool.kind === 'none' ? '屋頂庭院' : '泳池', v: pool.cost },
     { id: 'ai', name: 'AI 機房', v: ai.room + ai.gear }, { id: 'fit', name: '裝潢', v: fit }, { id: 'stuff', name: '家具家電', v: stuff },
   ];
-  const total = sum(rows, (r) => r.v); return { fr, lot, price, land, floor, floors, pool, ai, grade, fit, stuff, rooms, rows, total, rest: sum(rooms, (r) => r.rest), water: warmth(pool, ai), tea: (total * 10000) / A.tea };
+  const total = sum(rows, (r) => r.v); return { fr, lot, price, land, floor, floors, pool, ai, grade, fit, stuff, rooms, rows, total, rest: sum(rooms, (r) => r.rest), water: heat.water, tub: heat.tub, heat, tea: (total * 10000) / A.tea };
 }
 
 // 泳池多大、多重、多少錢。重量含池底、池壁和磁磚
@@ -77,8 +77,14 @@ export function poolFor(fr, p) {
   const area = b.w * b.len, long = b.len + 0.4, hold = K.tons ?? area * b.depth + 2.4 * ((b.w + 0.4) * long * 0.25 + 2 * (long + b.w) * 0.2 * (b.depth + 0.2)) + 0.11 * (area + 2 * (b.w + b.len) * b.depth);
   return { cost: K.base + K.perM2 * area + A.pool.beam * hold, kind: p.kind, len: b.len, w: b.w, depth: b.depth, area, m3: K.m3 ?? area * b.depth, hold };
 }
-// 機房的熱送上屋頂，冬天的池水大概幾度。沒有泳池就全部拿去燒按摩浴缸
+// 機房的熱送上屋頂，冬天的池水大概幾度
 export function warmth(pool, ai) {
-  const W = A.warm; if (!pool.area) return W.hot; const share = (ai.kw * W.recover) / (W.perM2 * pool.area);
+  const W = A.warm, share = (ai.kw * W.recover) / (W.perM2 * pool.area);
   return Math.min(W.hot, share < 1 ? W.cold + (W.nice - W.cold) * share : W.nice + (share - 1) * 5);
+}
+// 水溫自己決定：機房的熱先用，不夠的由熱泵補。沒有指定就看機房給多少。pump：熱泵要出幾千瓦的熱；share：機房負責幾成；cups：熱泵一個月的電費等於幾杯珍奶
+export function heatOf(D, pool, ai) {
+  const W = A.warm, tub = D.pool.tub ?? W.hot, wet = pool.area > 0, auto = D.pool.temp == null, free = wet ? warmth(pool, ai) : tub, water = !wet ? tub : auto ? free : D.pool.temp;
+  const full = W.perM2 * pool.area, give = ai.kw * W.recover, want = full * (water <= W.nice ? (water - W.cold) / (W.nice - W.cold) : 1 + (water - W.nice) / 5), pump = !wet || auto ? 0 : want < 0 ? -want : Math.max(0, want - give);
+  return { water, tub, free, auto, pump, share: want > 0 ? Math.min(1, give / want) : 1, cups: Math.round(((pump / W.cop) * 720 * W.kwh) / A.tea) };
 }
