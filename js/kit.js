@@ -28,7 +28,7 @@ mats.glow.onBeforeCompile = (s) => {
   s.fragmentShader = 'varying float vRise;\nuniform float storey[ 6 ];\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb *= storey[ int( clamp( floor( vRise / ${RISE.toFixed(2)} ), 0.0, 5.0 ) ) ];`);
 };
 
-const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), C = new THREE.Color();
+const UP = [0, 1, 0], M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), C = new THREE.Color();
 
 // 一支「筆」：先畫很多小零件，最後 done() 合併成一組。
 export class Pen {
@@ -45,7 +45,7 @@ export class Pen {
     for (let i = 0; i < n; i++) { a[i * 3] = C.r; a[i * 3 + 1] = C.g; a[i * 3 + 2] = C.b; }
     if (o.skin) { // 朝外的那一面換成外牆色。bury 是埋在牆裡的面 [x, y, z, 改用的法線]：受光跟外牆一樣，夜裡從接縫露出來也看不見
       const N = g.attributes.normal, at = (i, v) => N.getX(i) * v[0] + N.getY(i) * v[1] + N.getZ(i) * v[2] > 0.9; C.set(o.skin.color);
-      for (let i = 0; i < n; i++) { const b = at(i, o.skin.n) || (o.side && at(i, o.side)) ? null : o.bury?.find((v) => at(i, v)); if (b === undefined) continue; a[i * 3] = C.r; a[i * 3 + 1] = C.g; a[i * 3 + 2] = C.b; if (b) N.setXYZ(i, ...(b[3] || o.skin.n)); }
+      for (let i = 0; i < n; i++) { const b = at(i, o.skin.n) || (o.side && at(i, o.side)) || (o.skin.cap && at(i, UP)) ? null : o.bury?.find((v) => at(i, v)); if (b === undefined) continue; a[i * 3] = C.r; a[i * 3 + 1] = C.g; a[i * 3 + 2] = C.b; if (b) N.setXYZ(i, ...(b[3] || o.skin.n)); }
     }
     g.setAttribute('color', new THREE.BufferAttribute(a, 3));
     const layer = o.layer || 'matte';
@@ -137,10 +137,12 @@ export function clad(list) {
     const mat = k ? surface(l[0][7].kind, l[0][7].ink, 0.85) : mats.matte, m = mat.userData.metres || 1, gs = l.map(([axis, at, n, a, b, y0, y1, p]) => {
       const g = new THREE.PlaneGeometry(b - a, y1 - y0); g.rotateY(axis === 'x' ? (n > 0 ? 0 : Math.PI) : (n * Math.PI) / 2); g.translate(axis === 'x' ? (a + b) / 2 : at, (y0 + y1) / 2, axis === 'x' ? at : (a + b) / 2); const P = g.attributes.position;
       if (k) { const uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, (axis === 'x' ? P.getX(i) : P.getZ(i)) / m, P.getY(i) / m); } else { g.deleteAttribute('uv'); C.set(p.color); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12).map((_, i) => [C.r, C.g, C.b][i % 3]), 3)); } return g;
-    }), o = new THREE.Mesh(mergeGeometries(gs, false), mat); gs.forEach((g) => g.dispose()); o.receiveShadow = true; out.add(o);
+    }), o = new THREE.Mesh(mergeGeometries(gs, false), mat); gs.forEach((g) => g.dispose()); o.receiveShadow = true; o.userData.m = k ? m : 0; out.add(o);
   }
   return out;
 }
+// 外牆的花紋跟著樓層往上接：up 是這一層離地多高
+export function climb(g, up) { for (const o of g.children) { const { m, up: was = 0 } = o.userData; if (!m || was === up) continue; const uv = o.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) + (up - was) / m); uv.needsUpdate = true; o.userData.up = up; } }
 // 一面牆扣掉門窗，剩下的每一塊 [起, 迄, 底, 頂]
 export function panes({ a, b, h, open = [], cut = 0 }) {
   const H = cut ? Math.min(cut, h) : h, out = [], add = (p, q, lo, hi) => { hi = Math.min(hi, H); if (q - p > 0.004 && hi - lo > 0.004) out.push([p, q, lo, hi]); }; let u = a;

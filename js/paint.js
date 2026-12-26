@@ -60,7 +60,7 @@ export const wallOf = (v) => (COVER[v] ? { color: COVER[v][3], kind: COVER[v][1]
 const ground = (v) => (GROUND[v] ? GROUND[v].slice(1) : null);
 export function styled(style, deco = {}) { // 風格打底，自己挑的蓋上去。id 不變：家具的造型還是同一套
   const S = STYLES[style], hue = (k, d) => (deco[k] ? HUES[deco[k]][1] : d), out = wallOf(deco.facade), inn = wallOf(deco.wall);
-  return { ...S, facade: out?.color || S.facade, clad: out?.kind ? out : null, wall: inn?.color || S.wall, wrap: inn?.kind ? inn : null, frame: hue('frame', '#22302f'), louver: hue('louver', S.louver), rail: hue('rail', S.metal), door: hue('door', '#8a5a3a'), stair: hue('stair', S.wood), cabin: hue('cabin', S.wood), deck: hue('deck', S.wood), tile: hue('tile', '#4fc3bd'), dyed: !!deco.tile,
+  return { ...S, facade: out?.color || S.facade, clad: out?.kind ? out : null, wall: inn?.color || S.wall, wrap: inn?.kind ? inn : null, frame: hue('frame', '#22302f'), louver: hue('louver', S.louver), rail: hue('rail', S.metal), door: hue('door', '#8a5a3a'), stair: hue('stair', S.wood), cabin: hue('cabin', S.wood), lid: hue('cabin', S.metal), deck: hue('deck', S.wood), tile: hue('tile', '#4fc3bd'), dyed: !!deco.tile,
     main: ground(deco.main) || S.main, wet: ground(deco.wet) || S.wet, lamps: deco.lamp ? LIGHTS[deco.lamp][1].split(',') : null, bulbs: deco.string ? STRINGS[deco.string][1].split(',') : null, balcony: deco.balcony || '' };
 }
 
@@ -71,23 +71,23 @@ const RAW = {
   shelf: 'wood:書架 dark:背板', rackshelf: 'metal:架子', plant: '#e9e4da:花盆', rug: 'rug:外圈 rug2:中間', roundrug: 'rug:外圈 rug2:中間', tree: 'pot:花盆', pendant: '#ffe2b0,#ffd699,#fff0cf:燈泡 metal:燈架', neon: 'dark:底板', telescope: 'white:鏡筒 wood:腳架', growshelf: 'metal:架子', giantduck: '#ffd23c,#ffc125:身體',
   dining: 'wood:桌子 fabric2:椅子', island: 'dark:櫃體 stone:檯面', kitchen: 'wood:下櫃 white:上櫃', fridge: '#c9d0ce:機身', bar: 'dark:櫃體 stone:檯面', longtable: 'wood:桌子 fabric2:椅子', sideboard: 'wood:櫃體', minikitchen: 'wood:下櫃 white:上櫃', vending: 'accent:機身',
   bed: 'wood:床架 fabric:床頭', wardrobe: 'wood:櫃體', dresser: 'wood,white:桌子 fabric2:椅子', islandCloset: 'white:櫃體 stone:檯面', singlebed: 'wood:床架 fabric2:被子', bunk: 'wood:床架 fabric2,accent:被子', mirror: 'wood:鏡框', tent: 'accent:帳布 cushion:裡面', slide: '#ffd23c:滑道 #7fd9d2:架子', toys: 'wood:櫃子',
-  tub: 'ceramic:缸身', vanity: 'wood:櫃子 stone:檯面', shower: 'stone:地板', toilet: 'ceramic:外殼', basin: 'wood:櫃子 ceramic:臉盆', washer: '#eef1ef:機身', sauna: 'wood:木頭', laundry: 'wood:櫃子 stone:檯面', dryrack: 'fabric2:大毛巾 accent:小毛巾',
+  tub: 'ceramic:缸身', vanity: 'wood:櫃子 stone:檯面', shower: 'stone:地板', toilet: 'ceramic:外殼', basin: 'wood:櫃子 ceramic:臉盆', washer: '#eef1ef:機身', sauna: 'wood:木頭', laundry: 'wood:櫃子 stone:檯面', dryrack: 'fabric2:大毛巾 accent:T_恤',
   desk: 'wood:桌面 dark:椅子', smalldesk: 'wood:桌子 fabric2:椅子', board: 'metal:外框', bench: '#3c4948,#5b6a69:櫃體 wood:檯面', printer: 'wood:櫃子', easel: 'wood:木頭', meet: 'fabric2:椅子 wood:桌子', coffeebar: 'dark:櫃體 stone:檯面',
-  recliner: 'leather:皮面', sofabed: 'fabric2:布面', piano: '#1d2527:琴身 leather:琴椅', arcade: 'accent:機身', popcorn: '#ff5b3a:機身', karaoke: 'dark:機身', esports: 'accent:椅子 metal:桌腳', claw: 'accent:機身', mahjong: '#2f8f6c:桌布 leather:椅子', billiard: '#2f9c86,#25806f:桌布 wood:桌身', pingpong: '#2b8d9b:桌面', darts: 'accent:面板 dark:機身', drums: 'accent:鼓身 rug,rug2:地毯', guitar: '#f0c98a:木吉他', grandpiano: 'dark:琴身', dj: 'dark:台子 accent:面板',
+  recliner: 'leather:皮面', sofabed: 'fabric2:布面', piano: '#1d2527:琴身 leather:琴椅', arcade: 'accent:機身', popcorn: '#ff5b3a,accent:機身', karaoke: 'dark:機身', esports: 'accent:椅子 metal:桌腳', claw: 'accent:機身', mahjong: '#2f8f6c:桌布 leather:椅子', billiard: '#2f9c86,#25806f:桌布 wood:桌身', pingpong: '#2b8d9b:桌面', darts: 'accent:面板 dark:機身', drums: 'accent:鼓身 rug,rug2:地毯', guitar: '#f0c98a:木吉他', grandpiano: 'dark:琴身', dj: 'dark:台子 accent:面板',
   treadmill: '#2a3436:機身', powerrack: '#2a3436:架子', dumbbell: '#3c4948:架子', mat: 'accent:墊面', punchbag: 'accent:袋子', spinbike: 'accent:車身', climbwall: 'wood:牆板 accent:軟墊', trampoline: 'accent:護墊',
   tatami: 'wood:木框 #c3c48c,#b7ba80:榻榻米', teatable: 'wood:木頭 accent:凳面', altar: 'leather:桌子', cattree: 'fabric2:布面 fabric:貓屋', dogbed: 'fabric2:布面', aquarium: 'wood:櫃子 dark:框', car: 'car:車身', charger: '#f3f6f5:機身', toolcab: '#3c4948,#5b6a69:櫃體', bike: 'accent:車架', shoes: 'wood:櫃體', stool: 'fabric2:坐墊',
   lounger: 'white:布面 wood:木架', umbrella: 'accent:傘面', bbq: 'dark:櫃體 stone:檯面', outsofa: 'white:坐墊 wood:木架', outdining: 'wood:桌子 fabric2:椅子', hottub: 'wood:外殼 #5fd3cb:水光', planter: 'pot:外框', gazebo: 'wood:木架 cushion:布幔', swing: 'wood:架子 fabric2:坐墊', firepit: 'stone:石頭', veggie: 'wood:木框', outscreen: 'dark:外框',
 };
-const PIECES = {}; export const pieces = (t) => (PIECES[t] ??= (RAW[t] || '').split(' ').filter(Boolean).map((p) => { const [k, name] = p.split(':'); return { keys: k.split(','), name }; }));
+const PIECES = {}; export const pieces = (t) => (PIECES[t] ??= (RAW[t] || '').split(' ').filter(Boolean).map((p) => { const [k, name] = p.split(':'); return { keys: k.split(','), name: name.replace('_', ' ') }; }));
 const lum = (h) => { const n = parseInt(h.slice(1), 16); return 0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255) || 1; }, dim = (h, k) => `#${[16, 8, 0].map((b) => Math.min(255, Math.round(((parseInt(h.slice(1), 16) >> b) & 255) * k)).toString(16).padStart(2, '0')).join('')}`;
 export function dye(i, S) { // 這件家具換過色：回傳換好的風格，和造型裡寫死的顏色要換成什麼
   const T = { ...S, swap: {} }; [i.c, i.c2].forEach((v, k) => { const p = v && pieces(i.t)[k], h = v && HUES[v]?.[1]; if (!p || !h) return; for (const key of p.keys) if (key[0] === '#') T.swap[key] = dim(h, Math.min(1.25, lum(key) / lum(p.keys[0]))); else T[key] = h; }); return T;
 }
 export const plain = ({ c, c2, ...i }) => i; // 不看顏色的那件家具
-const wear = (i, from) => { for (const k of ['c', 'c2']) if (from[k]) i[k] = from[k]; return i; };
-export function dyed(list, was) { // 整層重擺以後，同一種家具沿用原本挑的顏色
-  const kept = new Set(list.filter((i) => i.c || i.c2).map((i) => i.id)), pool = was.filter((i) => (i.c || i.c2) && !kept.has(i.id)), same = (i) => { let k = pool.findIndex((o) => o.id === i.id && o.t === i.t); if (k < 0) k = pool.findIndex((o) => o.t === i.t); return k < 0 ? null : pool.splice(k, 1)[0]; };
-  return list.map((i) => { if (i.c || i.c2) return i; const o = same(i); return o ? wear({ ...i }, o) : i; });
+export const wear = (i, from) => { for (const k of ['c', 'c2']) if (from[k]) i[k] = from[k]; return i; };
+export function dyed(list, was) { // 重擺以後沿用原本挑的顏色：同一件先認，新來的才接手同一種、已經收走的那件，本來就在的不會被染到
+  const ids = new Set(list.map((i) => i.id)), old = new Map(was.map((i) => [i.id, i])), spare = was.filter((i) => (i.c || i.c2) && !ids.has(i.id));
+  return list.map((i) => { if (i.c || i.c2) return i; const o = old.get(i.id); if (o?.t === i.t) return o.c || o.c2 ? wear({ ...i }, o) : i; const k = spare.findIndex((p) => p.t === i.t); return k < 0 ? i : wear({ ...i }, spare.splice(k, 1)[0]); });
 }
 
 // ---------- 存檔：只留認得的 ----------

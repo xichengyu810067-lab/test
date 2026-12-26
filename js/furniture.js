@@ -1,15 +1,21 @@
 // 每件家具的 3D 造型。名稱、尺寸、價格在 catalog.js。
 // 正面一律朝 +z；原點在底面中心。
+import { SHAPES as TECH } from './shapes-tech.js';
+import { SHAPES as DECO } from './shapes-deco.js';
+import { SHAPES as FUN } from './shapes-fun.js';
+import { SHAPES as REST } from './shapes-rest.js';
+import { SHAPES as HOME } from './shapes-home.js';
 import { Pen } from './kit.js';
 import { dye } from './paint.js';
-import { LED, legs, plant, chair, screen } from './parts.js';
-import { SHAPES as HOME } from './shapes-home.js'; // 客廳、餐廚、臥室、小孩、衛浴、工作
-import { SHAPES as REST } from './shapes-rest.js';
-import { SHAPES as FUN } from './shapes-fun.js';
-import { SHAPES as DECO } from './shapes-deco.js';
+import { legs, plant, chair, screen } from './parts.js';
+ // 客廳、餐廚、臥室、小孩、衛浴、工作
+
+
+
+ // 機櫃、電池、熱泵、太陽能板
 
 export const SHAPES = {
-  ...HOME, ...REST, ...FUN, ...DECO,
+  ...HOME, ...REST, ...FUN, ...DECO, ...TECH,
   // ---- 客廳 ----
   sofa(p, S) {
     p.soft(2.7, 0.26, 0.98, 0, 0.1, 0, S.fabric, 0.07); p.soft(2.7, 0.5, 0.24, 0, 0.3, -0.37, S.fabric, 0.09);
@@ -42,7 +48,7 @@ export const SHAPES = {
     p.soft(1.7, 0.05, 0.9, 0, 0.71, 0, S.wood, 0.02); for (const i of [-1, 1]) p.box(0.08, 0.71, 0.6, i * 0.55, 0, 0, S.dark);
     for (const i of [-0.42, 0.42]) { chair(p, i, 0.62, Math.PI, S); chair(p, i, -0.62, 0, S); }
     p.cyl(0.16, 0.1, 0.08, 0, 0.76, 0, S.accent); },
-  dining(p, S) { this.outdining(p, S); for (const i of [-0.4, 0, 0.4]) { p.rod(0.006, 1.2, i, 2.55, 0, S.metal); p.ball(0.1, i, 1.9, 0, '#ffe2b0', { layer: 'glow' }); } }, // 室內多三盞吊燈
+  dining(p, S) { this.outdining(p, S); if (!S.sky) for (const i of [-0.4, 0, 0.4]) { p.rod(0.006, 1.2, i, 2.55, 0, S.metal); p.ball(0.1, i, 1.9, 0, '#ffe2b0', { layer: 'glow' }); } }, // 室內多三盞吊燈，擺在屋頂（sky）就沒有
   island(p, S) {
     p.box(2.1, 0.86, 0.72, 0, 0, -0.28, S.dark); p.soft(2.2, 0.05, 0.95, 0, 0.87, -0.2, S.stone, 0.015);
     for (const i of [-0.65, 0, 0.65]) { p.cyl(0.17, 0.17, 0.05, i, 0.66, 0.48, S.fabric2); p.rod(0.02, 0.66, i, 0.33, 0.48, S.metal); p.cyl(0.15, 0.17, 0.02, i, 0, 0.48, S.metal); }
@@ -79,7 +85,7 @@ export const SHAPES = {
 
   // ---- 衛浴（固定） ----
   tub(p, S) {
-    p.soft(1.7, 0.56, 0.82, 0, 0.02, 0, S.ceramic, 0.26); p.soft(1.46, 0.03, 0.58, 0, 0.56, 0, '#7fd9d2', 0.014, { layer: 'shiny' }); p.rod(0.018, 0.9, 0.98, 0.45, 0, S.metal, { layer: 'shiny' }); p.rod(0.015, 0.24, 0.88, 0.9, 0, S.metal, { rz: Math.PI / 2, layer: 'shiny' }); },
+    p.soft(1.6, 0.56, 0.82, -0.05, 0.02, 0, S.ceramic, 0.26); p.soft(1.36, 0.03, 0.58, -0.05, 0.56, 0, '#7fd9d2', 0.014, { layer: 'shiny' }); p.rod(0.018, 0.9, 0.83, 0.45, 0, S.metal, { layer: 'shiny' }); p.rod(0.015, 0.24, 0.72, 0.9, 0, S.metal, { rz: Math.PI / 2, layer: 'shiny' }); },
   vanity(p, S) {
     p.box(1.6, 0.42, 0.5, 0, 0.38, 0, S.wood); p.box(1.6, 0.05, 0.54, 0, 0.8, 0, S.stone); p.box(1.5, 0.8, 0.02, 0, 1.1, -0.26, '#cfe6e3', { layer: 'shiny' }); p.box(1.5, 0.02, 0.03, 0, 1.92, -0.25, '#fff0cf', { layer: 'glow' });
     for (const i of [-0.4, 0.4]) { p.cyl(0.2, 0.15, 0.12, i, 0.85, 0.02, S.ceramic); p.rod(0.012, 0.2, i, 0.98, -0.18, S.metal, { layer: 'shiny' }); } },
@@ -113,13 +119,12 @@ export const SHAPES = {
     p.box(1.5, 0.86, 0.52, 0, 0, 0, S.dark); p.box(1.54, 0.04, 0.55, 0, 0.86, 0, S.stone); p.box(1.5, 0.03, 0.22, 0, 1.5, -0.15, S.wood); p.soft(0.36, 0.36, 0.36, -0.42, 0.9, 0, '#c9d0ce', 0.04, { layer: 'shiny' }); p.cyl(0.07, 0.07, 0.3, 0, 0.9, -0.05, '#22302f');
     for (let i = 0; i < 6; i++) p.cyl(0.04, 0.032, 0.08, 0.1 + (i % 3) * 0.12, 1.53, -0.15 + (i > 2 ? 0.08 : 0), i % 2 ? S.white : S.accent); p.cyl(0.05, 0.05, 0.14, 0.52, 0.9, 0, S.leaf); },
 
-  // ---- 機房（固定） ----
-  rack(p) {
-    p.box(0.6, 2.05, 1.06, 0, 0.03, 0, '#1a2123'); p.box(0.53, 1.95, 0.02, 0, 0.08, 0.535, '#0d1213');
-    for (let i = 0; i < 13; i++) { const y = 0.14 + i * 0.145, big = i % 4 === 1; p.box(0.5, big ? 0.13 : 0.1, 0.012, 0, y, 0.548, big ? '#3a4749' : '#2a3436'); for (let k = 0; k < (big ? 7 : 4); k++) p.box(0.018, 0.018, 0.01, -0.2 + k * (big ? 0.062 : 0.05), y + 0.04, 0.558, LED[(i * 3 + k) % 5], { layer: 'blink', phase: ((i * 17 + k * 29) % 97) / 97 }); if (big) p.box(0.09, 0.02, 0.01, 0.18, y + 0.055, 0.558, '#29f0c0', { layer: 'glow' }); }
-    p.box(0.012, 1.95, 0.012, 0.29, 0.08, 0.55, '#8ff5df', { layer: 'glow' }); },
+  // ---- 機房（機櫃在 shapes-tech.js） ----
   crac(p) {
     p.box(0.6, 2.05, 1.06, 0, 0.03, 0, '#dfe5e3'); for (let i = 0; i < 26; i++) p.box(0.5, 0.02, 0.012, 0, 0.16 + i * 0.058, 0.537, '#8a9896'); p.box(0.26, 0.14, 0.012, 0, 1.78, 0.538, '#6fe3ff', { layer: 'glow' }); },
+  cdu(p) { // 冷水（藍）進去、熱水（珊瑚色）出來
+    p.box(0.6, 2.0, 1.06, 0, 0.03, 0, '#22323a'); p.box(0.5, 0.62, 0.012, 0, 1.2, 0.537, '#101a1f', { layer: 'shiny' }); for (let i = 0; i < 5; i++) p.box(0.06, 0.12 + (i % 3) * 0.09, 0.014, -0.16 + i * 0.08, 1.3, 0.545, i % 2 ? '#29f0c0' : '#6fe3ff', { layer: 'glow' }); p.box(0.4, 0.03, 0.014, 0, 1.7, 0.545, '#ffd98a', { layer: 'glow' });
+    for (const [x, c] of [[-0.15, '#3aa9e0'], [0.15, '#ff5b3a']]) { p.cyl(0.055, 0.055, 0.95, x, 0.12, 0.58, c); p.ball(0.075, x, 1.09, 0.56, c); p.ball(0.075, x, 0.12, 0.56, c); p.cyl(0.05, 0.05, 0.34, x, 2.02, -0.2, c); p.cyl(0.07, 0.07, 0.03, x, 0.62, 0.6, '#e6ebe9', { rx: Math.PI / 2, seg: 20 }); } },
   ups(p) {
     for (const [x, c] of [[-0.33, '#2a3436'], [0.33, '#33403f']]) { p.box(0.62, 1.86, 0.76, x, 0.02, 0, c); for (let i = 0; i < 9; i++) p.box(0.46, 0.02, 0.012, x, 0.18 + i * 0.09, 0.385, '#566463'); p.box(0.2, 0.12, 0.012, x, 1.42, 0.386, x < 0 ? '#29f0c0' : '#6fe3ff', { layer: 'glow' }); } },
   gas(p) { p.cyl(0.15, 0.15, 1.25, 0, 0.02, 0, '#d8402b'); p.ball(0.15, 0, 1.27, 0, '#d8402b'); p.cyl(0.04, 0.05, 0.16, 0, 1.36, 0, '#c9b36a', { layer: 'shiny' }); },
@@ -130,7 +135,7 @@ export const SHAPES = {
     p.box(2.7, 1.52, 0.04, 0, 0.72, -0.18, '#14191b'); p.box(2.6, 1.42, 0.01, 0, 0.77, -0.155, '#3f8fb0', { layer: 'glow' }); p.box(2.6, 0.5, 0.012, 0, 0.77, -0.152, '#f39a5b', { layer: 'glow' }); p.cyl(0.2, 0.2, 0.012, 0.4, 1.42, -0.15, '#ffe9b8', { layer: 'glow', rx: Math.PI / 2, seg: 30 });
     for (const i of [-1, 1]) { p.soft(0.3, 1.15, 0.36, i * 1.54, 0, 0, '#20282a', 0.03); for (const y of [0.35, 0.7]) p.cyl(0.1, 0.1, 0.03, i * 1.54, y, 0.18, '#46545a', { rx: Math.PI / 2 }); p.cyl(0.04, 0.04, 0.03, i * 1.54, 0.95, 0.18, '#7c8a90', { rx: Math.PI / 2 }); } p.soft(0.5, 0.5, 0.42, 0, 0, 0, '#20282a', 0.03); },
   recliner(p, S) {
-    p.soft(0.92, 0.3, 0.8, 0, 0.12, 0, S.leather, 0.08); p.soft(0.62, 0.8, 0.2, 0, 0.32, -0.34, S.leather, 0.09, { rx: -0.22 }); for (const i of [-1, 1]) p.soft(0.17, 0.5, 0.86, i * 0.385, 0.1, 0, S.leather, 0.07); p.soft(0.6, 0.12, 0.42, 0, 0.3, 0.38, S.leather, 0.055, { rx: 0.22 }); },
+    p.box(0.6, 0.13, 0.62, 0, 0, -0.02, '#22302f'); p.soft(0.92, 0.3, 0.8, 0, 0.12, 0, S.leather, 0.08); p.soft(0.62, 0.8, 0.2, 0, 0.32, -0.34, S.leather, 0.09, { rx: -0.22 }); for (const i of [-1, 1]) p.soft(0.17, 0.5, 0.86, i * 0.385, 0.1, 0, S.leather, 0.07); p.soft(0.6, 0.12, 0.42, 0, 0.3, 0.38, S.leather, 0.055, { rx: 0.22 }); },
   sofabed(p, S) {
     p.soft(2.0, 0.26, 0.92, 0, 0.1, 0, S.fabric2, 0.06); p.soft(2.0, 0.44, 0.2, 0, 0.34, -0.34, S.fabric2, 0.08); p.soft(0.5, 0.34, 0.12, -0.65, 0.4, -0.18, S.white, 0.05, { rx: -0.25 }); p.soft(0.5, 0.34, 0.12, 0.65, 0.4, -0.18, S.accent, 0.05, { rx: -0.25 }); legs(p, 1.9, 0.85, 0.1, S.wood); },
   piano(p, S) {
@@ -142,11 +147,11 @@ export const SHAPES = {
   treadmill(p) {
     p.box(0.8, 0.16, 1.7, 0, 0.02, -0.05, '#2a3436'); p.box(0.52, 0.02, 1.5, 0, 0.18, -0.08, '#0f1415'); for (const i of [-1, 1]) p.box(0.06, 1.15, 0.08, i * 0.38, 0.12, 0.66, '#3c4948', { rx: 0.1 }); p.box(0.8, 0.3, 0.05, 0, 1.12, 0.76, '#1b2224', { rx: -0.35 }); p.box(0.5, 0.2, 0.01, 0, 1.17, 0.725, '#7fe6da', { layer: 'glow', rx: -0.35 }); for (const i of [-1, 1]) p.box(0.04, 0.04, 0.5, i * 0.38, 0.98, 0.45, '#3c4948'); },
   powerrack(p, S) {
-    for (const i of [-1, 1]) for (const j of [-1, 1]) p.box(0.07, 2.2, 0.07, i * 0.58, 0, j * 0.6, '#2a3436'); for (const j of [-1, 1]) p.box(1.23, 0.07, 0.07, 0, 2.13, j * 0.6, '#2a3436'); for (const i of [-1, 1]) { p.box(0.07, 0.07, 1.2, i * 0.58, 2.13, 0, '#2a3436'); p.box(0.07, 0.07, 1.2, i * 0.58, 0, 0, '#2a3436'); }
-    p.rod(0.014, 1.5, 0, 1.12, 0.67, '#d8dedc', { rz: Math.PI / 2, layer: 'shiny' }); for (const i of [-1, 1]) { p.cyl(0.22, 0.22, 0.05, i * 0.68, 1.095, 0.67, '#1b2224', { rz: Math.PI / 2, seg: 28 }); p.cyl(0.16, 0.16, 0.04, i * 0.72, 1.1, 0.67, S.accent, { rz: Math.PI / 2, seg: 28 }); } p.soft(0.3, 0.09, 1.15, 0, 0.42, 0, '#22302f', 0.035); p.box(0.08, 0.42, 0.8, 0, 0, 0, '#3c4948'); },
+    for (const i of [-1, 1]) for (const j of [-1, 1]) p.box(0.07, 2.2, 0.07, i * 0.58, 0, j * 0.6 - 0.12, '#2a3436'); for (const j of [-1, 1]) p.box(1.23, 0.07, 0.07, 0, 2.13, j * 0.6 - 0.12, '#2a3436'); for (const i of [-1, 1]) { p.box(0.07, 0.07, 1.2, i * 0.58, 2.13, -0.12, '#2a3436'); p.box(0.07, 0.07, 1.2, i * 0.58, 0, -0.12, '#2a3436'); }
+    p.rod(0.014, 1.5, 0, 1.12, 0.54, '#d8dedc', { rz: Math.PI / 2, layer: 'shiny' }); for (const i of [-1, 1]) { p.cyl(0.21, 0.21, 0.05, i * 0.68, 1.095, 0.54, '#1b2224', { rz: Math.PI / 2, seg: 28 }); p.cyl(0.16, 0.16, 0.04, i * 0.72, 1.1, 0.54, S.accent, { rz: Math.PI / 2, seg: 28 }); } p.soft(0.3, 0.09, 1.15, 0, 0.42, -0.12, '#22302f', 0.035); p.box(0.08, 0.42, 0.8, 0, 0, -0.12, '#3c4948'); },
   dumbbell(p, S) {
     for (const i of [-1, 1]) p.box(0.06, 0.86, 0.44, i * 0.6, 0, 0, '#3c4948'); for (const [k, y] of [[0, 0.24], [1, 0.62]]) { p.box(1.2, 0.05, 0.3, 0, y, 0, '#3c4948'); for (let i = 0; i < 5; i++) { const x = -0.46 + i * 0.23, r = 0.06 + k * 0.012; for (const j of [-1, 1]) p.cyl(r, r, 0.09, x, y + 0.06, j * 0.1, i === 2 ? S.accent : '#1b2224', { rx: Math.PI / 2, seg: 8 }); p.rod(0.014, 0.2, x, y + 0.1, 0, '#cfd6d4', { rx: Math.PI / 2 }); } } },
-  mat(p, S) { p.box(0.66, 0.015, 1.76, 0, 0, 0, S.accent); },
+  mat(p, S) { p.box(0.66, 0.02, 1.76, 0, 0, 0, S.accent); },
 
   // ---- 車庫玄關 ----
   car(p, S) {
@@ -166,15 +171,15 @@ export const SHAPES = {
   umbrella(p, S) { p.cyl(0.26, 0.28, 0.08, 0, 0, 0, S.stone); p.rod(0.025, 2.4, 0, 1.2, 0, S.metal); p.cyl(0.04, 1.35, 0.42, 0, 2.08, 0, S.accent, { seg: 8 }); },
   hottub(p, S) { p.soft(2.1, 0.86, 2.1, 0, 0, 0, S.wood, 0.08); p.soft(2.12, 0.08, 2.12, 0, 0.84, 0, '#e9efed', 0.04); p.soft(1.62, 0.03, 1.62, 0, 0.9, 0, '#5fd3cb', 0.3, { layer: 'glow' }); for (const [x, z] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) p.soft(0.4, 0.07, 0.16, x, 0.92, z * 1.52, '#33413f', 0.03, { ry: 0 }); },
   bbq(p, S) { p.box(1.5, 0.86, 0.62, 0, 0, 0, S.dark); p.box(1.52, 0.05, 0.65, 0, 0.86, 0, S.stone); p.soft(0.66, 0.26, 0.5, -0.3, 0.9, 0, '#2a3436', 0.1, { layer: 'shiny' }); p.rod(0.014, 0.5, -0.3, 1.05, 0.28, '#d8dedc', { rz: Math.PI / 2, layer: 'shiny' }); p.cyl(0.14, 0.09, 0.07, 0.42, 0.91, 0, S.white); },
-  outsofa(p, S) { p.box(1.9, 0.22, 0.86, 0, 0.08, 0, S.wood); p.soft(1.8, 0.16, 0.76, 0, 0.3, 0.03, S.white, 0.06); p.soft(1.8, 0.4, 0.18, 0, 0.36, -0.33, S.white, 0.07); p.soft(0.42, 0.36, 0.12, -0.6, 0.44, -0.16, S.accent, 0.05, { rx: -0.2 }); },
-  planter(p, S) { p.box(1.6, 0.42, 0.42, 0, 0, 0, S.pot); for (let i = 0; i < 9; i++) p.ball(0.17 + (i % 3) * 0.035, -0.68 + i * 0.17, 0.54 + (i % 2) * 0.09, ((i % 3) - 1) * 0.06, i % 2 ? S.leaf : S.leaf2, { rough: 1, sy: 1.25 }); },
+  outsofa(p, S) { legs(p, 1.88, 0.84, 0.09, S.wood, 0.03); p.box(1.9, 0.22, 0.86, 0, 0.08, 0, S.wood); p.soft(1.8, 0.16, 0.76, 0, 0.3, 0.03, S.white, 0.06); p.soft(1.8, 0.4, 0.18, 0, 0.36, -0.33, S.white, 0.07); p.soft(0.42, 0.36, 0.12, -0.6, 0.44, -0.16, S.accent, 0.05, { rx: -0.2 }); },
+  planter(p, S) { p.box(1.6, 0.42, 0.42, 0, 0, 0, S.pot); for (let i = 0; i < 9; i++) p.ball(0.16 + (i % 3) * 0.03, -0.6 + i * 0.15, 0.54 + (i % 2) * 0.09, ((i % 3) - 1) * 0.03, i % 2 ? S.leaf : S.leaf2, { rough: 1, sy: 1.25 }); },
   outshower(p, S) { p.box(0.9, 0.04, 0.9, 0, 0, 0, S.stone); p.rod(0.025, 2.1, 0, 1.05, -0.36, S.metal, { layer: 'shiny' }); p.cyl(0.13, 0.13, 0.03, 0, 2.05, -0.12, S.metal, { layer: 'shiny' }); p.rod(0.014, 0.3, 0, 2.08, -0.24, S.metal, { rx: Math.PI / 2, layer: 'shiny' }); },
   pump(p) { p.box(2.0, 0.08, 1.0, 0, 0, 0, '#aeb9b6'); p.cyl(0.32, 0.32, 0.8, -0.6, 0.12, 0, '#2f7f86'); p.ball(0.32, -0.6, 0.92, 0, '#2f7f86', { sy: 0.5 }); p.box(0.8, 1.0, 0.7, 0.45, 0.1, 0, '#e6ebe9'); p.cyl(0.27, 0.27, 0.02, 0.45, 0.32, 0.36, '#566463', { rx: Math.PI / 2, seg: 28 }); p.rod(0.045, 0.7, -0.1, 0.3, 0.25, '#ff5b3a', { rz: Math.PI / 2 }); p.rod(0.045, 0.7, -0.1, 0.2, -0.2, '#7fd9d2', { rz: Math.PI / 2 }); },
 };
 
-const geo = new Map();
+const geo = new Map(), KEEP = 260; // KEEP：最多留幾份。一直試顏色的時候，最久沒用到的先丟掉
 export function build(type, S, i = {}) { // 同款同風格同顏色只算一次
-  const key = `${type}|${S.id}|${i.c || ''}|${i.c2 || ''}`;
-  if (!geo.has(key)) { const T = i.c || i.c2 ? dye({ ...i, t: type }, S) : S, p = new Pen(T); SHAPES[type](p, T); const g = p.done(); g.children.forEach((m) => { m.geometry.userData.cached = true; }); geo.set(key, g); }
-  return geo.get(key).clone();
+  const key = `${type}|${S.id}|${i.c || ''}|${i.c2 || ''}|${S.sky ? 1 : ''}`;
+  if (!geo.has(key)) { const T = i.c || i.c2 ? dye({ ...i, t: type }, S) : S, p = new Pen(T); SHAPES[type](p, T); const g = p.done(); g.children.forEach((m) => { m.geometry.userData.cached = true; }); geo.set(key, g); if (geo.size > KEEP) { const [old, o] = geo.entries().next().value; geo.delete(old); for (const m of o.children) m.geometry.dispose(); } }
+  const g = geo.get(key); geo.delete(key); geo.set(key, g); return g.clone();
 }

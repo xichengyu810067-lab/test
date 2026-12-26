@@ -1,12 +1,12 @@
 // 在一層樓裡找路：把牆和家具畫成 10 公分的格子，挑一條不會撞到東西的走法。純計算，不碰畫面。
 import { ITEMS } from './catalog.js';
-import { frameOf, partitions, fixedItems, poolBox, TOP } from './plan.js';
+import { frameOf, partitions, poolBox, aloft, TOP } from './plan.js';
 
 const CELL = 0.1, PASS = new Set(['rug', 'roundrug', 'mat', 'outshower', 'pendant', 'disco']), D2R = Math.PI / 180; // PASS：可以踩過去的
 export const spin = (i, x, z) => { const a = i.r * D2R, c = Math.cos(a), s = Math.sin(a); return [i.x + x * c + z * s, i.z - x * s + z * c]; }; // 家具自己的方向換成房子的方向
 
 export class Nav {
-  constructor(floor, D) { // D：{size, plans, order, racks, pool, items, later}
+  constructor(floor, D) { // D：{size, plans, order, pool, items}
     const fr = this.fr = frameOf(D), { w, d, f, nook, stair, lift } = fr; this.nx = Math.round(w / CELL); this.nz = Math.round(d / CELL); this.gap = new Float32Array(this.nx * this.nz); this.wall = new Uint8Array(this.nx * this.nz);
     for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) { const x = (i + 0.5) * CELL, z = (j + 0.5) * CELL; this.gap[j * this.nx + i] = Math.min(x, z, w - x, d - z) + (floor === 'pool' ? -0.05 : 0); }
     const wall = (x0, z0, x1, z1) => this.block((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2, 0, true); wall(f, nook, w, lift);
@@ -14,9 +14,8 @@ export class Nav {
     else {
       if (D.order[3] === floor) wall(f, nook - TOP.front, f + 1, nook); // 往屋頂的樓梯
       for (const p of partitions(floor, fr)) { const t = (p.t || 0.14) / 2, put = (a, b) => b > a && (p.axis === 'x' ? wall(a, p.at - t, b, p.at + t) : wall(p.at - t, a, p.at + t, b)); let u = p.a; for (const o of [...p.open].sort((a, b) => a.a - b.a)) if (o.kind === 'door' || o.kind === 'gap') { put(u, o.a); u = o.b; } put(u, p.b); }
-      for (const i of fixedItems(floor, fr, D.racks)) if (!D.later.includes(floor) || ITEMS[i.t].g === '機房') this.put(i);
     }
-    if (!D.later.includes(floor)) for (const i of D.items[floor]) this.put(i);
+    for (const i of D.items[floor]) if (floor !== 'pool' || !aloft(i, fr)) this.put(i);
   }
   put(i) { if (PASS.has(i.t)) return; const [a, b] = ITEMS[i.t].s; this.block(i.x, i.z, a / 2, b / 2, i.r * D2R, false); }
   block(cx, cz, hw, hd, a, wall) { // 每一格記住離最近的東西多遠，負的是在裡面
@@ -27,10 +26,15 @@ export class Nav {
     }
   }
   at(x, z) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL); return i < 0 || j < 0 || i >= this.nx || j >= this.nz ? -1 : j * this.nx + i; }
-  toll(k) { if (k < 0) return 900; const g = this.gap[k]; return this.wall[k] ? 400 : g < 0.02 ? 45 : g < 0.13 ? 9 : g < 0.2 ? 3 : g < 0.32 ? 1.35 : 1; } // 走這一格要付多少代價：牆幾乎不能走，家具能不碰就不碰。永遠找得到路，只是有時候得擠一下
+  toll(k) { if (k < 0) return 9000; const g = this.gap[k]; return this.wall[k] ? 4000 : g < 0.02 ? 45 : g < 0.13 ? 9 : g < 0.2 ? 3 : g < 0.32 ? 1.35 : 1; } // 走這一格要付多少代價：牆幾乎不能走（寧可擠過一整排家具），家具能不碰就不碰。永遠找得到路，只是有時候得擠一下
   cost(x, z) { return this.toll(this.at(x, z)); }
-  best(list) { let b = null; for (const p of list) { const c = this.cost(p[0], p[1]); if (c <= 1.35) return p; if (!b || c < b.c) b = { p, c }; } return b.p; } // 站哪裡好：清單照喜好排，挑第一個有空的
-  free(x, z) { let b = null; for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) { if (this.toll(j * this.nx + i) >= 45) continue; const p = [(i + 0.5) * CELL, (j + 0.5) * CELL], L = Math.hypot(p[0] - x, p[1] - z); if (!b || L < b.L) b = { p, L }; } return b && b.p; } // 離這裡最近、站得下的地方
+  sees(a, b) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 0.04)); let out = false; for (let i = 0; i <= n; i++) { const w = this.wall[this.at(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n)]; if (!w) out = true; else if (out) return false; } return true; } // 這兩點中間有沒有隔著牆。a 自己貼在牆上的話，那一段不算
+  best(list, cost = (p) => this.cost(...p)) { let b = null; for (const p of list) { const c = cost(p); if (c <= 1.35) return p; if (!b || c < b.c) b = { p, c }; } return b.p; } // 站哪裡好：清單照喜好排，挑第一個有空的
+  open(p) { // 從電梯口走得到這裡嗎？不用擠過家具的那種走得到
+    if (!this.sea) { const { nx, nz, fr } = this, S = this.sea = new Uint8Array(nx * nz), gate = [fr.f - 0.48, (fr.stair + fr.lift) / 2], from = this.toll(this.at(...gate)) < 45 ? gate : this.free(...gate), todo = from ? [this.at(...from)] : []; for (const k of todo) S[k] = 1; while (todo.length) { const k = todo.pop(), x = k % nx, z = (k / nx) | 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + a, Z = z + b, q = Z * nx + X; if (X < 0 || Z < 0 || X >= nx || Z >= nz || S[q] || this.toll(q) >= 45) continue; S[q] = 1; todo.push(q); } } }
+    return this.sea[this.at(...p)] === 1;
+  }
+  free(x, z) { const all = []; for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) { if (this.toll(j * this.nx + i) >= 45) continue; const p = [(i + 0.5) * CELL, (j + 0.5) * CELL]; all.push({ p, L: Math.hypot(p[0] - x, p[1] - z) }); } all.sort((a, b) => a.L - b.L); return (all.find((o) => this.sees([x, z], o.p)) || all[0])?.p; } // 離這裡最近、站得下的地方。同一間的先
   along(a, b) { // 走這段直線要付多少，最擠的地方多擠
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 0.05)); let s = 0, m = 0; for (let i = 0; i <= n; i++) { const c = this.cost(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n); s += c; m = Math.max(m, c); } return [(s / (n + 1)) * L, m];
   }

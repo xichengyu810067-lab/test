@@ -1,94 +1,86 @@
-// 這棟房子的設計資料：預設值，以及把讀回來的存檔整理成安全可用的樣子。
-import { SIZES, FLOORS, DEFAULT_ORDER, POOLS, frame, defaultItems } from './plan.js';
+// 這棟房子的設計資料：示範屋、空屋，以及把讀回來的存檔整理成安全可用的樣子。
+import { SIZES, FLOORS, DEFAULT_ORDER, frame, roofItems, cleanPool } from './plan.js';
 import { ITEMS } from './catalog.js';
-import { blocks, issues, snap, freeSpot } from './fit.js';
-import { cleanPlan, lay } from './rooms.js';
-import { cleanDeco, cleanPaint, cleanHues, plain } from './paint.js';
-import { starter } from './arrange.js';
-import { resizePlan } from './replan.js';
+import { blocks, issues, freeSpot, roofSpot, snap } from './fit.js';
+import { classicPlan, blankPlan, cleanPlan, lay, spotsOf } from './rooms.js';
+import { cleanDeco, cleanPaint, plain, cleanHues } from './paint.js';
+import { furnishAll } from './arrange.js';
+import { resizePlan, FLOOR_LIST } from './replan.js';
 import { STYLES } from './styles.js';
-import { A, typicalZone } from './cost.js';
+import { cleanGear } from './gear.js';
+import { YARDS } from './sim.js';
+import { upgrade } from './migrate.js';
+import { AREA_IDS } from './places.js';
 
-export const FLOOR_KEYS = Object.keys(FLOORS);
-export const RACKS = [1, 2, 4];
-const J = JSON.stringify;
+export const FLOOR_KEYS = Object.keys(FLOORS), GRADES = ['basic', 'mid', 'high'], LEVELS = ['low', 'mid', 'high'];
+const J = JSON.stringify, MANY = 140; // MANY：一層最多幾件
 const num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 const pick = (v, list, d) => (list.includes(v) ? v : d);
 
-export const LIMITS = {
-  landPrice: [15, 300, 1], rc: [12, 40, 0.5], len: [4, 12, 0.5], w: [2, 4.4, 0.1], depth: [1, 1.2, 0.05], temp: [10, 42, 1], tub: [34, 43, 1],
-  have: [0, 5000, 50], years: [1, 25, 1], ret: [0, 8, 0.5], grow: [0, 8, 0.5],
-};
-
-export function defaults(size = 'm', kind = 'lane') {
-  const fr = frame(size), items = {}; for (const f of FLOOR_KEYS) items[f] = defaultItems(f, fr, kind);
-  return {
-    v: 1, at: 0, size, area: A.start.area, landPrice: null, zone: typicalZone(A.start.area), rc: A.start.rc, order: [...DEFAULT_ORDER], style: 'warm', grade: 'mid', racks: 2,
-    pool: { kind, len: 6, depth: 1.2 }, later: [], plans: {}, deco: {}, paint: {}, items, money: { have: 100, years: 10, ret: 4, grow: 4 }, done: {}, kept: {},
-  };
+const base = (size) => ({ v: 2, at: 0, size, order: [...DEFAULT_ORDER], style: 'warm', grade: 'mid', grades: {}, pool: { kind: 'lane', len: 6, depth: 1.2 }, plans: {}, items: {}, deco: {}, paint: {}, stash: {}, gear: {}, area: null, yard: 'm', level: 'mid', skip: {} });
+export function defaults(size = 'm', kind = 'lane') { // 示範屋：五層都擺好了
+  const D = base(size), bare = frame(size); for (const f of FLOOR_LIST) D.plans[f] = cleanPlan(classicPlan(f, bare), f, bare); D.pool.kind = kind;
+  const fr = frame(size, D.plans); for (const f of FLOOR_LIST) D.items[f] = furnishAll(f, fr); D.items.pool = roofItems(fr, kind); return D;
+}
+export function hollow(size = 'm') { // 空屋：從一樓開始自己來
+  const D = base(size), fr = frame(size); for (const f of FLOOR_LIST) { D.plans[f] = cleanPlan(blankPlan(fr), f, fr); D.items[f] = []; } D.items.pool = []; D.pool.kind = 'none'; return D;
 }
 
-function cleanItems(list, floor, fr, kind) {
-  if (!Array.isArray(list)) return starter(floor, fr, kind);
-  const seen = new Set(), out = [];
-  for (const i of list.slice(0, 80)) {
-    if (!i || !Object.hasOwn(ITEMS, i.t) || ITEMS[i.t].fix || !Number.isFinite(i.x) || !Number.isFinite(i.z)) continue;
-    let id = String(i.id ?? '').replace(/[^\w-]/g, '').slice(0, 24) || floor + 'x'; while (seen.has(id)) id += 'b'; seen.add(id);
+function cleanItems(list, floor, fr) {
+  const seen = new Set(), out = [], roof = floor === 'pool';
+  for (const i of list.slice(0, MANY)) {
+    if (!i || typeof i.t !== 'string' || !Object.hasOwn(ITEMS, i.t) || ITEMS[i.t].fix || !Number.isFinite(i.x) || !Number.isFinite(i.z) || !allowed(i.t, roof)) continue;
+    let id = (typeof i.id === 'string' ? i.id : '').replace(/[^\w-]/g, '').slice(0, 24) || floor + 'x'; while (seen.has(id)) id += 'b'; seen.add(id);
     out.push({ id, t: i.t, x: num(i.x, 0, fr.w, 1), z: num(i.z, 0, fr.d, 1), r: ((Math.round(num(i.r, -720, 720, 0)) % 360) + 360) % 360, ...cleanHues(i) });
   }
   return out;
 }
-
-// 改過隔間的樓層。機房一棟只留一間
-function cleanPlans(all, fr) {
-  const out = {}; if (!all || typeof all !== 'object') return out; for (const f of ['garage', ...DEFAULT_ORDER]) { const p = Object.hasOwn(all, f) && cleanPlan(all[f], f, fr); if (p) out[f] = p; }
-  let server = out.ai ? 0 : 1; for (const p of Object.values(out)) for (const r of p.L) if (r.u === 'server' && server++) r.u = 'empty'; return out; // 原本的格局，機房在 ai 那一層
-}
+export const allowed = (t, roof) => (roof ? !ITEMS[t].hang && ITEMS[t].g !== '機房' : ITEMS[t].g !== '熱泵與電'); // 要吊天花板的和機房設備不上屋頂；熱泵、太陽能板和發電機只放屋頂
+const wetIds = (f, fr) => spotsOf(lay(f, fr)).map((r) => r.id);
 
 // 不管存檔是舊版、手改過或壞掉，都能回到可用的設計
-export function clean(x) {
-  if (!x || typeof x !== 'object') return defaults();
-  const size = pick(x.size, Object.keys(SIZES), 'm'), p = x.pool || {}, kind = pick(p.kind, Object.keys(POOLS), 'lane'), plans = cleanPlans(x.plans, frame(size)), fr = frame(size, plans), d = defaults(size, kind), L = LIMITS, m = x.money || {};
-  const order = Array.isArray(x.order) && x.order.length === 4 && DEFAULT_ORDER.every((k) => x.order.includes(k)) ? [...x.order] : d.order;
-  const items = {}; for (const f of FLOOR_KEYS) items[f] = cleanItems(x.items?.[f], f, fr, kind);
-  const area = pick(x.area, A.areas.map((a) => a.id), d.area), done = {}; if (x.done && typeof x.done === 'object') for (const k of Object.keys(x.done).slice(0, 80)) if (x.done[k] === true && /^[\w-]{1,24}$/.test(k)) done[k] = true;
-  const kept = {}; for (const a of A.areas) { const k = a.id !== area && x.kept?.[a.id]; if (!k || typeof k !== 'object') continue; const price = k.price == null ? null : num(k.price, L.landPrice[0], L.landPrice[1], null), zone = pick(k.zone, a.zones, a.zones[0]); if (price != null || zone !== a.zones[0]) kept[a.id] = { price, zone }; }
-  return {
-    v: 1, at: num(x.at, 0, 1e14, 0), size, area, landPrice: x.landPrice == null ? null : num(x.landPrice, L.landPrice[0], L.landPrice[1], null),
-    zone: pick(x.zone, A.areas.find((a) => a.id === area).zones, typicalZone(area)), rc: num(x.rc, L.rc[0], L.rc[1], d.rc), order, style: pick(x.style, Object.keys(STYLES), 'warm'), grade: pick(x.grade, Object.keys(A.grades), 'mid'), racks: pick(x.racks, RACKS, 2),
-    pool: { kind, len: num(p.len, L.len[0], L.len[1], 6), depth: num(p.depth, L.depth[0], L.depth[1], 1.2), ...(p.w > 0 && { w: num(p.w, L.w[0], L.w[1], 2) }), ...Object.fromEntries(['temp', 'tub'].filter((k) => Number.isFinite(p[k])).map((k) => [k, Math.round(num(p[k], ...L[k].slice(0, 2)))])) }, later: DEFAULT_ORDER.filter((f) => Array.isArray(x.later) && x.later.includes(f)), plans, deco: cleanDeco(x.deco), paint: cleanPaint(x.paint, (f) => lay(f, fr).all.map((r) => r.id)), items,
-    money: { have: num(m.have, ...L.have.slice(0, 2), d.money.have), years: num(m.years, ...L.years.slice(0, 2), d.money.years), ret: num(m.ret, ...L.ret.slice(0, 2), d.money.ret), grow: num(m.grow, ...L.grow.slice(0, 2), d.money.grow) }, done, kept,
-  };
+export function clean(x, deep = true) {
+  if (!x || typeof x !== 'object') return defaults(); if (x.v !== 2) x = upgrade(x);
+  const size = pick(x.size, Object.keys(SIZES), 'm'), pool = cleanPool(x.pool), { kind } = pool, bare = frame(size), D = base(size);
+  for (const f of FLOOR_LIST) D.plans[f] = (x.plans && Object.hasOwn(x.plans, f) && cleanPlan(x.plans[f], f, bare)) || cleanPlan(classicPlan(f, bare), f, bare);
+  const fr = frame(size, D.plans); for (const f of FLOOR_KEYS) { const l = x.items?.[f]; D.items[f] = Array.isArray(l) ? cleanItems(l, f, fr) : f === 'pool' ? roofItems(fr, kind) : furnishAll(f, fr); }
+  if (Array.isArray(x.order) && x.order.length === 4 && DEFAULT_ORDER.every((k) => x.order.includes(k))) D.order = [...x.order];
+  D.at = num(x.at, 0, 1e14, 0); D.style = pick(x.style, Object.keys(STYLES), 'warm'); D.grade = pick(x.grade, GRADES, 'mid'); for (const f of FLOOR_LIST) if (GRADES.includes(x.grades?.[f])) D.grades[f] = x.grades[f];
+  D.pool = pool;
+  D.deco = cleanDeco(x.deco); D.paint = cleanPaint(x.paint, (f) => wetIds(f, fr)); D.gear = cleanGear(x.gear); D.area = pick(x.area, AREA_IDS, null); D.yard = pick(x.yard, Object.keys(YARDS), 'm'); D.level = pick(x.level, LEVELS, 'mid');
+  if (x.skip && typeof x.skip === 'object') for (const k of Object.keys(x.skip).slice(0, 200)) if (x.skip[k] === true && /^[\w.-]{1,40}$/.test(k)) D.skip[k] = true;
+  for (const f of FLOOR_LIST) { const s = x.stash?.[f]; if (!s || typeof s !== 'object' || !Array.isArray(s.items)) continue; const z = pick(s.size, Object.keys(SIZES), size), b = frame(z), plan = cleanPlan(s.plan, f, b); if (!plan) continue; const c = frame(z, { [f]: plan }); D.stash[f] = { size: z, plan, items: cleanItems(s.items, f, c), paint: cleanPaint({ [f]: s.paint }, () => wetIds(f, c))[f] || null }; }
+  if (Array.isArray(x.more)) for (const t of x.more) addRoof(D, t); if (deep && x.spare && typeof x.spare === 'object' && x.spare.v === 2) D.spare = lean(clean(x.spare, false)); return D; // 收起來的另一棟只留一層，不會一棟包一棟
 }
+const lean = ({ stash, spare, at, ...d }) => ({ ...d, stash: {}, at: 0 });
+// 整棟重來：現在這棟先收起來，換上另一棟。空的房子不用收
+export function trade(D, kind) {
+  const now = lean(JSON.parse(J(D))), next = kind === 'spare' ? D.spare : kind === 'hollow' ? hollow(D.size) : defaults(D.size); if (!next) return D; const keep = kind === 'spare' || Object.values(D.items).some((l) => l.length); return { ...JSON.parse(J(next)), at: D.at, ...(keep ? { spare: now } : D.spare ? { spare: D.spare } : {}) };
+}
+export function addRoof(D, t) { const s = Object.hasOwn(ITEMS, t) && roofSpot(t, frame(D.size, D.plans), D.items.pool, D.pool); if (!s) return null; const i = { id: fresh(t, D.items.pool), t, ...s }; D.items.pool = [...D.items.pool, i]; return i; }
+export const fresh = (t, list) => { for (let n = 1; ; n++) { const id = `${t}-${n}`; if (!list.some((i) => i.id === id)) return id; } }; // 新家具的代號
 
-// 換房子大小或屋頂做法時，把這一層的家具搬過去：
+// 換房子大小或屋頂做法時，把屋頂的家具搬過去：
 // 沒動過的換成新的預設位置；自己擺過的照比例搬，卡到就找最近的空位；刪掉的不會跑回來；新的預設才有的補進來
-function carry(list, was, now, move, floor, fr, racks, pool, top) {
-  const old = new Map(was.map((i) => [i.id, J(i)])), next = new Map(now.map((i) => [i.id, i])), bl = blocks(floor, fr, racks, pool, top), out = [], mine = [];
+function carry(list, was, now, move, fr, pool) {
+  const old = new Map(was.map((i) => [i.id, J(i)])), next = new Map(now.map((i) => [i.id, i])), bl = blocks('pool', fr, pool), out = [], mine = [];
   for (const i of list) { if (old.get(i.id) === J(plain(i))) { if (next.has(i.id)) out.push({ ...next.get(i.id), ...cleanHues(i) }); } else mine.push(i); } // 只換過顏色的，也跟著換到新位置
   for (const i of now) if (!old.has(i.id) && !list.some((j) => j.id === i.id)) out.push({ ...i });
   for (const i of mine) {
     const p = move(i), j = { ...i, ...snap(i, p.x, p.z, fr) };
-    if (issues([...out, j], bl, fr)[j.id]) Object.assign(j, freeSpot(j.t, floor, fr, out, bl, j)); out.push(j);
+    if (issues([...out, j], bl, fr)[j.id]) Object.assign(j, freeSpot(j.t, 'pool', fr, out, bl, j)); out.push(j);
   }
   return out;
-}
-const isTop = (D, floor) => D.order[3] === floor;
-
-// 換地區：分區和開價換成那裡最常見的。自己改過的先記在 kept，換回來還在
-export function setArea(D, id) {
-  if (D.area === id) return; if (D.landPrice != null || D.zone !== typicalZone(D.area)) D.kept[D.area] = { price: D.landPrice, zone: D.zone };
-  const k = D.kept[id]; delete D.kept[id]; D.area = id; D.landPrice = k ? k.price : null; D.zone = k ? k.zone : typicalZone(id);
 }
 
 export function resize(D, size) {
   const a = frame(D.size), b = frame(size), kind = D.pool.kind; if (a.key === b.key) return;
   const move = (i) => ({ x: i.x <= a.f ? (i.x / a.f) * b.f : b.f + i.x - a.f, z: (i.z / a.d) * b.d }); // 左邊照比例，右邊那條寬度不變
-  for (const f of Object.keys(D.plans)) resizePlan(D, f, size); D.size = size; // 泳道長度照原本填的留著，放不下的部分 poolBox 會先縮短
-  for (const f of FLOOR_KEYS) if (!D.plans[f]) D.items[f] = carry(D.items[f], defaultItems(f, a, kind), defaultItems(f, b, kind), move, f, b, D.racks, D.pool, isTop(D, f));
+  const gone = FLOOR_LIST.flatMap((f) => resizePlan(D, f, size)?.gone || []); D.size = size; // 泳道長度照原本填的留著，放不下的部分 poolBox 會先縮短
+  D.items.pool = carry(D.items.pool, roofItems(a, kind), roofItems(b, kind), move, b, D.pool); return { gone };
 }
 
 export function setPool(D, kind) {
-  const fr = frame(D.size), was = D.pool.kind; if (was === kind) return; D.pool.kind = kind;
-  D.items.pool = carry(D.items.pool, defaultItems('pool', fr, was), defaultItems('pool', fr, kind), (i) => i, 'pool', fr, D.racks, D.pool, false);
+  const fr = frame(D.size), was = D.pool.kind; if (was === kind) return; const own = D.items.pool.length > 0; D.pool.kind = kind;
+  D.items.pool = carry(D.items.pool, roofItems(fr, was), own ? roofItems(fr, kind) : [], (i) => i, fr, D.pool);
 }

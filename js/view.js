@@ -35,19 +35,19 @@ export class View {
   fine = 1; // 畫面太慢的時候，解析度先降一點
   sharp() { const r = Math.min(devicePixelRatio || 1, 2); return Math.max(r * this.fine, Math.min(r, 0.85)); }
   sharpen(k) { if (this.fine === k) return; this.fine = k; this.renderer.setPixelRatio(this.sharp()); this.renderer.render(this.scene, this.cam); } // 改解析度會清空畫面，要馬上補畫，才不會閃一下
-  alive() { const h = this.house; return !!h.levels && !this.calm && !this.lazy && performance.now() - this.last < REST && h.stage !== 'land' && h.stage !== 'build' && (h.focus == null || h.focus === 5 || h.order[h.focus] === h.server); } // 看得到水或機房燈號時才需要一直動
+  alive() { const h = this.house; return !!h.levels && !this.calm && !this.lazy && performance.now() - this.last < REST && h.stage !== 'build' && (h.focus == null || h.focus === 5 || h.levels[h.focus].hot); } // 看得到水或機房燈號時才需要一直動
   // ---- 畫面更新 ----
   wake() { if (!this.raf && this.seen && !document.hidden) this.raf = requestAnimationFrame((t) => this.frame(t)); }
   dirty(shadow) { this.need = true; if (shadow) this.renderer.shadowMap.needsUpdate = true; this.wake(); }
   moved() { const d = new THREE.Vector3().subVectors(this.cam.position, this.ctl.target).normalize(); if (this.house.levels && this.house.walls(d)) this.renderer.shadowMap.needsUpdate = true; this.dirty(); }
   frame(t) {
-    this.raf = 0; if (this.renderer.getPixelRatio() !== this.sharp()) this.resize(); const busy = this.tweens.size > 0; if (this.rein) this.bound(); for (const w of [...this.tweens]) { const k = Math.min(1, Math.max(0, (t - w.t) / w.d)); w.f(ease(k)); if (k >= 1) { this.tweens.delete(w); w.done?.(); } this.need = true; }
+    this.raf = 0; if (this.renderer.getPixelRatio() !== this.sharp()) this.resize(); const busy = this.tweens.size > 0; if (this.rein) this.bound(); for (const w of [...this.tweens]) { w.t ||= t; const k = Math.min(1, (t - w.t) / w.d); w.f(ease(k)); if (k >= 1) { this.tweens.delete(w); w.done?.(); } this.need = true; }
     if (this.ctl.enableDamping && (!this.fly || this.fly.free)) this.ctl.update();
     const amb = this.alive(); if (amb && t - (this.ta || 0) > 40) { this.ta = t; this.house.tick((t - this.t0) / 1000); this.need = true; }
     if (this.need) { this.need = false; const a = performance.now(); this.renderer.render(this.scene, this.cam); this.place(); const ms = performance.now() - a; this.cost = (this.cost || 8) * 0.9 + ms * 0.1; if (this.cost > 45 && !busy) this.lazy = true; }
     if (amb || this.tweens.size || this.need) this.wake();
   }
-  tween(d, f, done) { if (this.calm || !d) { f(1); done?.(); this.dirty(true); return null; } const w = { t: performance.now(), d, f, done }; this.tweens.add(w); this.wake(); return w; }
+  tween(d, f, done) { if (this.calm || !d) { f(1); done?.(); this.dirty(true); return null; } const w = { t: 0, d, f, done }; this.tweens.add(w); this.wake(); return w; }
   resize() {
     const w = this.el.clientWidth, h = this.el.clientHeight; if (!w || !h || (w === this.w && h === this.h && this.renderer.getPixelRatio() === this.sharp())) return;
     const big = Math.abs(w / (this.w || 1) - 1) > 0.2 || Math.abs(h / (this.h || 1) - 1) > 0.2; this.w = w; this.h = h; this.renderer.setPixelRatio(this.sharp()); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.hooks.resized?.();
@@ -56,8 +56,8 @@ export class View {
   // ---- 鏡頭 ----
   box() { const h = this.house, e = h.explode; h.explode = h.goal; const b = this.span(); h.explode = e; return b; } // 樓層還在拉開或收回時，照最後的高度取景
   span() { // 目前要看的範圍
-    const h = this.house, fr = h.fr, i = h.focus; if (i != null) { const y = h.floorY(i); return [[-0.4, y, i === 5 ? -0.4 : -1.5], [fr.w + 0.4, y + (i === 5 ? 3 : 1.6), fr.d + (h.order[i] === h.server ? 1.4 : 0.4)]]; } // 機房那層後面有室外機陽台
-    if (h.stage === 'land') { const b = h.site.bounds; return [[b.x0 - 0.4, 0, b.z0 - 0.4], [b.x1 + 0.4, DECK_Y, b.z1 + 0.4]]; }
+    const h = this.house, fr = h.fr, i = h.focus; if (i != null) { const y = h.floorY(i); return [[-0.4, y, i === 5 ? -0.4 : -1.5], [fr.w + 0.4, y + (i === 5 ? 3 : 1.6), fr.d + (h.levels[i]?.cracs ? 1.4 : 0.4)]]; } // 機房那層後面有室外機陽台
+    if (h.stage === 'land') { const b = h.site.bounds; return [[b.x0 - 0.4, 0, b.z0 - 0.4], [b.x1 + (h.site.far ? 11 : 0.4), DECK_Y + 3.2, b.z1 + (h.site.far ? 9 : 0.4)]]; } // 選了地點，旁邊那一帶也拍進去一點
     const top = (h.stage === 'build' ? 5 * FH : h.baseY(5)) + TANK + 4.3; return [[-0.8, 0, h.street ? -11 : -1.4], [fr.w + 0.8, top, fr.d + 0.8]]; // street：垃圾車來了，把馬路也拍進去
   }
   aim(p, ms = 900) { // p: {az, el, pad}
@@ -121,12 +121,15 @@ export class View {
   // ---- 選取框 ----
   makeMark() { const g = new THREE.Group(), m = this.markMat = new THREE.MeshBasicMaterial({ color: '#ff5b3a', toneMapped: false, depthTest: false, transparent: true }), u = new THREE.BoxGeometry(1, 0.03, 1); for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(u, m); b.renderOrder = 9; g.add(b); } g.visible = false; return g; }
   select(item, bad) {
-    this.sel = item; this.outline(item && footprint(item), bad);
+    this.sel = item; const f = item && footprint(item); this.outline(f && [[f[0] - 0.06, f[1] - 0.06, f[2] + 0.06, f[3] + 0.06]], bad);
   }
-  outline(rect, bad) { // 在地上框出一塊：選到的家具，或是選到的房間
-    if (!rect) { this.mark.visible = false; return this.dirty(); }
-    const [a, b, c, d] = rect, y = this.house.floorY(this.house.focus ?? 0) + 0.05, w = c - a + 0.12, l = d - b + 0.12, x = (a + c) / 2, z = (b + d) / 2, t = 0.045, k = this.mark.children;
-    k[0].scale.set(w, 1, t); k[0].position.set(x, y, z - l / 2); k[1].scale.set(w, 1, t); k[1].position.set(x, y, z + l / 2); k[2].scale.set(t, 1, l); k[2].position.set(x - w / 2, y, z); k[3].scale.set(t, 1, l); k[3].position.set(x + w / 2, y, z); this.markMat.color.set(bad ? '#e01b2f' : '#ff5b3a'); this.mark.visible = true; this.dirty();
+  outline(cells, bad) { // 在地上框出一塊：選到的家具，或是選到的房間。房間可能是 L 形，所以只畫沒有跟自己相鄰的邊
+    if (!cells) { this.mark.visible = false; return this.dirty(); }
+    const y = this.house.floorY(this.house.focus ?? 0) + 0.05, t = 0.045, near = (a, b) => Math.abs(a - b) < 0.02, k = this.mark.children, list = [];
+    const cut = (lo, hi, holes) => { let l = [[lo, hi]]; for (const [p, q] of holes) l = l.flatMap(([a, b]) => (q <= a || p >= b ? [[a, b]] : [[a, p], [q, b]].filter(([m, n]) => n - m > 0.02))); return l; };
+    for (const c of cells) { const [a, b, e, d] = c, other = cells.filter((o) => o !== c); for (const [x, side] of [[a, 2], [e, 0]]) for (const [p, q] of cut(b, d, other.filter((o) => near(o[side], x)).map((o) => [o[1], o[3]]))) list.push([x, (p + q) / 2, t, q - p + t]); for (const [z, side] of [[b, 3], [d, 1]]) for (const [p, q] of cut(a, e, other.filter((o) => near(o[side], z)).map((o) => [o[0], o[2]]))) list.push([(p + q) / 2, z, q - p + t, t]); }
+    while (k.length < list.length) { const b = new THREE.Mesh(k[0].geometry, this.markMat); b.renderOrder = 9; this.mark.add(b); }
+    k.forEach((m, i) => { const l = list[i]; m.visible = !!l; if (l) { m.position.set(l[0], y, l[1]); m.scale.set(l[2], 1, l[3]); } }); this.markMat.color.set(bad ? '#e01b2f' : '#ff5b3a'); this.mark.visible = true; this.dirty();
   }
   // ---- 指標操作 ----
   bind() {
@@ -157,7 +160,7 @@ export class View {
   click(ray) {
     const h = this.house, b = new THREE.Box3(), v = new THREE.Vector3(), fr = h.fr; if (this.who?.(ray)) return; if (this.eyes) return; // 點到小人；跟著人走的時候，點別的地方沒有作用
     if (h.focus != null) { if (this.edit) return this.hooks.select?.(null); const y = h.floorY(h.focus); b.min.set(-0.3, y - 0.3, -1.5); b.max.set(fr.w + 0.3, y + 1.3, fr.d + 0.5); if (!ray.ray.intersectBox(b, v)) this.hooks.leave?.(); else if (ray.ray.intersectPlane(new THREE.Plane(UP, -y), v)) this.hooks.room?.(v.x, v.z); return; } // 點到房子外面就回整棟，點到裡面就選那一間
-    if (h.stage === 'land' || h.stage === 'build') return; let best = null, dist = 1e9;
+    if (['land', 'build', 'cost'].includes(h.stage)) return; let best = null, dist = 1e9;
     for (let i = 0; i < 6; i++) { const y = h.baseY(i); b.min.set(-0.2, y, -0.2); b.max.set(fr.w + 0.2, i === 5 ? y + TANK + 2.8 : y + FH - 0.2, fr.d + 0.2); if (ray.ray.intersectBox(b, v)) { const q = v.distanceTo(ray.ray.origin); if (q < dist) { dist = q; best = i; } } } if (best != null) this.hooks.floor?.(best);
   }
   ride(i, ms = 1100) { const h = this.house, a = h.carF || 0; if (this.rideTween) this.tweens.delete(this.rideTween); this.rideTween = this.tween(this.calm ? 0 : Math.max(500, Math.min(2200, ms * Math.abs(i - a) * 0.5)), (k) => h.carTo(a + (i - a) * k), () => { this.renderer.shadowMap.needsUpdate = true; this.dirty(); }); }

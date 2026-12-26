@@ -1,8 +1,7 @@
 // 住進去過一天：照你的格局和家具排行程，算出每一刻小人在哪裡、在做什麼。純計算，同一個設計、同一天，結果永遠一樣，所以時間可以前後拉。
-import { frameOf, fixedItems, showerZ, doorsOf } from './plan.js';
+import { frameOf, doorsOf } from './plan.js';
 import { lay, roomAt } from './rooms.js';
-import { ITEMS } from './catalog.js';
-import { shownPlans } from './replan.js';
+import { ITEMS, kin } from './catalog.js';
 import { Nav, spin } from './nav.js';
 
 const D2R = Math.PI / 180, STEP = 0.86, TAU = Math.PI * 2, pace = (L) => Math.min(3.7, 2.5 + L * 0.13); // 一步多長、走路每秒幾公尺（時間是快轉的，路遠就走快一點）
@@ -38,38 +37,43 @@ const long = (p) => { let n = 0; for (let i = 1; i < p.length; i++) n += Math.hy
 const along = (p, d) => { for (let i = 1; i < p.length; i++) { const [a, b] = [p[i - 1], p[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d <= L) return L && d > 0 ? [a[0] + ((b[0] - a[0]) * d) / L, a[1] + ((b[1] - a[1]) * d) / L] : a; d -= L; } return p[p.length - 1]; }; // 沿著這條路走了 d 公尺，人在哪
 const bend = (p, r = 0.8) => p.flatMap((v, i) => { const u = p[i - 1], w = p[i + 1]; if (!u || !w) return [v]; const at = (q) => { const L = Math.hypot(q[0] - v[0], q[1] - v[1]), c = Math.min(r, L / 2) / (L || 1); return [v[0] + (q[0] - v[0]) * c, v[1] + (q[1] - v[1]) * c]; }, a = at(u), b = at(w); return [0, 0.25, 0.5, 0.75, 1].map((t) => [0, 1].map((n) => (1 - t) ** 2 * a[n] + 2 * t * (1 - t) * v[n] + t * t * b[n])); }); // 走在馬路上，轉彎走弧線
 const turns = (a) => (a.length < 2 ? [a] : a.flatMap((x, i) => turns(a.filter((_, j) => j !== i)).map((r) => [x, ...r]))); // 所有的排法
-const HOME = { bed: 'bed', sofa: 'live', kitchen: 'live', dining: 'live', island: 'live', desk: 'ai', rack: 'ai', board: 'ai', cinema: 'play', recliner: 'play', arcade: 'play', piano: 'play', treadmill: 'garage' }; // 同一種家具有好幾件時，先用這一層的
+const HOME = { bed: ['bedroom', 'elder'], singlebed: ['bedroom', 'elder', 'guest'], sofa: ['living'], kitchen: ['kitchen'], dining: ['dining', 'kitchen'], island: ['kitchen'], desk: ['studio', 'study'], rack: ['server'], board: ['studio'], cinema: ['cinema'], recliner: ['cinema'], arcade: ['game', 'cinema'], piano: ['music', 'living'], treadmill: ['gym'], tv: ['living'] }; // 同一種家具有好幾件時，先用放在這種房間裡的
 
 export class Day {
   constructor(D, C, n, run, extra = {}) { // n：第幾天。run：劇本，一件一件事吐出來。extra：貓來了沒之類的
-    D = { ...D, plans: shownPlans(D) }; Object.assign(this, extra); this.D = D; this.C = C; this.n = n; this.fr = frameOf(D); this.order = ['garage', ...D.order, 'pool']; this.navs = {}; this.segs = []; this.events = []; const { fr } = this, mid = (fr.stair + fr.lift) / 2;
+    Object.assign(this, extra); this.D = D; this.C = C; this.n = n; this.fr = frameOf(D); this.order = ['garage', ...D.order, 'pool']; this.navs = {}; this.segs = []; this.events = []; const { fr } = this, mid = (fr.stair + fr.lift) / 2;
     this.gate = [fr.f - 0.48, mid]; this.cab = [fr.f + 0.93, mid]; this.me = null; this.crew = []; this.T = 0; this.walked = [[0, 0]]; this.rode = [[0, 0]]; this.swum = [[0, 0]]; this.rides = [];
     for (const e of run(this)) if (e?.at) this.live(e); this.total = this.T; this.start = this.events[0].h; this.end = this.events[this.events.length - 1].h1;
   }
   // ---- 找東西 ----
   nav(f) { return (this.navs[f] ||= new Nav(f, this.D)); }
   lv(f) { return this.order.indexOf(f); }
-  open(f) { return !this.D.later.includes(f); }
-  things(f) { const { fr, D } = this, ok = this.open(f); return [...(ok ? D.items[f] : []), ...(f === 'pool' ? [{ t: 'outshower', x: fr.w - 0.6, z: showerZ(fr), r: 270 }] : fixedItems(f, fr, D.racks).filter((i) => ok || ['rack', 'ups'].includes(i.t)))]; } // 空著的樓層什麼都沒有，機房例外
-  all(t) { return this.order.flatMap((f) => this.things(f).filter((i) => i.t === t).map((i) => ({ f, i }))); }
-  put({ f, i }, how = i.t, u = USE[how]) { if (!u) return { f, i, t: i.t }; let w = this.stand(f, i, u); if (w.c >= 45 && u === USE[i.t]) for (const q of SEATS[i.t] || []) { const v = this.stand(f, i, q); if (v.c < w.c) { w = v; u = q; } } return { f, s: w.s, p: u.p ? spin(i, ...u.p) : null, y: u.y || 0, h: u.h || 0, r: (i.r + w.r) * D2R, t: i.t, i }; }
-  stand(f, i, u) { // 站在哪一邊用：正面最好。正面被別的家具或牆擋死了，就改站側面，再不行站後面
-    const nav = this.nav(f), [w, l] = ITEMS[i.t]?.s || [0, 0], g = u.s[0][1] - l / 2, ways = [[u.s, u.r]]; if (!u.p && u.r === 180) ways.push([[[w / 2 + g, 0]], 270], [[[-w / 2 - g, 0]], 90], [[[0, -l / 2 - g]], 0]);
-    let b = null; for (const [q, r] of ways) { const s = nav.best(q.map((v) => spin(i, ...v))), c = nav.cost(...s); if (!b || c < b.c) b = { s, r, c }; if (c < 45) break; }
-    if (b.c >= 45) { const [x, z] = u.p || [0, 0], e = 0.32; for (const [v, r] of [[[w / 2 + e, z], 270], [[-w / 2 - e, z], 90], [[x, l / 2 + e], 180], [[x, -l / 2 - e], 0]]) { const s = spin(i, ...v), c = nav.cost(...s); if (c < Math.min(b.c >= 400 ? 400 : 45, b.c)) b = { s, r: u.p ? u.r : r, c }; } } // 還是不行，就從四邊隨便找一邊擠進去
+  hub() { const F = this.order.slice(0, 5), has = (u) => F.find((f) => lay(f, this.fr).all.some((r) => r.u === u)); for (const u of ['living', 'ktv', 'dining', 'den', 'game', 'studio', 'bar']) { const f = has(u); if (f) return f; } return [...F].sort((a, b) => this.D.items[b].length - this.D.items[a].length)[0]; } // 大家聚在一起的時候去哪一層
+  things(f) { return this.D.items[f]; }
+  all(t) { return this.order.flatMap((f) => this.things(f).filter((i) => kin(i.t) === t).map((i) => ({ f, i }))); }
+  put({ f, i }, how = kin(i.t), u = USE[how]) { if (!u) return { f, i, t: i.t }; let w = this.stand(f, i, u); if (w.c >= 45 && u === USE[kin(i.t)]) for (const q of SEATS[i.t] || []) { const v = this.stand(f, i, q); if (v.c < w.c) { w = v; u = q; } } return { f, s: w.s, p: u.p ? spin(i, ...u.p) : null, y: u.y || 0, h: u.h || 0, r: (i.r + w.r) * D2R, t: kin(i.t), i }; }
+  stand(f, i, u) { // 站在哪一邊用：正面最好。正中間被擋住就往兩頭站，整個正面都擋死了就改站側面，再不行站後面
+    const nav = this.nav(f), toll = (s) => { const c = nav.cost(...s); return !nav.sees([i.x, i.z], s) ? 400 : c >= 45 ? c + 1 : nav.open(s) ? c : 45; }, [w, l] = ITEMS[i.t]?.s || [0, 0], g = u.s[0][1] - l / 2, ways = [[u.s, u.r]]; if (!u.p && u.r === 180) ways.push([[[w * 0.3, u.s[0][1]], [-w * 0.3, u.s[0][1]]], 180], [[[w / 2 + g, 0]], 270], [[[-w / 2 - g, 0]], 90], [[[0, -l / 2 - g]], 0]);
+    let b = null; for (const [q, r] of ways) { const s = nav.best(q.map((v) => spin(i, ...v)), toll), c = toll(s); if (!b || c < b.c) b = { s, r, c }; if (c < 45) break; } // 隔著牆的那一邊不算
+    if (b.c >= 45) { const [x, z] = u.p || [0, 0], e = 0.32; const L = (v) => Math.hypot(v[0] - x, v[1] - z); for (const [v, r] of [[[w / 2 + e, z], 270], [[-w / 2 - e, z], 90], [[x, l / 2 + e], 180], [[x, -l / 2 - e], 0]].sort((p, q) => (u.p ? L(p[0]) - L(q[0]) : 0))) { const s = spin(i, ...v), c = toll(s); if (c < Math.min(b.c >= 400 ? 400 : 45, b.c)) b = { s, r: u.p ? u.r : r, c }; if (u.p && b.c < 45) break; } } // 還是不行，就從四邊找一邊擠進去。有座位的先挑離座位近的，不要從桌子對面滑過來
     if (b.c >= 400) { const s = nav.free(i.x, i.z); if (s) b = { s, r: ((Math.atan2(i.x - s[0], i.z - s[1]) / D2R - i.r) % 360 + 360) % 360, c: 45 }; } return b; // 四邊都是牆：站在最近的空地上，不要跑到牆裡或房子外面
   }
-  spot(w) { if (typeof w !== 'string') return { y: 0, h: 0, ...w, s: this.nav(w.f).best(w.s), r: (w.r || 0) * D2R }; const [t] = w.split(':'), got = this.all(t); if (!got.length) return null; return this.put(got.find((o) => o.f === HOME[t]) || got[0], w); } // 平常在哪一層就先用那一層的
+  spot(w) { if (typeof w !== 'string') return { y: 0, h: 0, ...w, s: this.nav(w.f).best(w.s), r: (w.r || 0) * D2R }; const [t] = w.split(':'), got = this.all(t); if (!got.length) return null; const best = (HOME[t] || []).map((u) => got.find((o) => roomAt(lay(o.f, this.fr), o.i.x, o.i.z)?.u === u)).find(Boolean); return this.put((t === 'rack' && this.busiest(got)) || best || got[0], w); }
+  busiest(got) { return this.C.server && got.find((o) => o.f === this.C.server && this.C.rooms[0] && ITEMS[o.i.t].kw > 0); } // 機櫃先找最忙的那一層
   first(...list) { for (const w of list) { const s = w && this.spot(w); if (s) return s; } return null; } // 最好的那一件
   near(...list) { let best = null, far = 1e9; const lv = this.me ? this.lv(this.me.f) : 0; list.forEach((w, k) => { const [t] = w.split(':'); for (const o of this.all(t)) { const c = Math.abs(this.lv(o.f) - lv) * 99 + k; if (c < far) { far = c; best = [o, w]; } } }); return best && this.put(...best); } // 最近的那一件：耍廢的時候用
-  room({ f, i }) { if (!this.D.plans[f]) return f; const r = roomAt(lay(f, this.fr), i.x, i.z); return r ? r.sp : -1; } // 在哪個空間。沒隔過間的樓層整層算一間
-  beside(o, ...list) { const r = this.room(o); for (const t of list) { const i = this.things(o.f).find((i) => i.t === t && this.room({ f: o.f, i }) === r); if (i) return this.put({ f: o.f, i }, t); } return null; } // 跟這件家具同一間的
-  here(w) { return this.spot(this.D.plans[w.f] ? { ...w, s: [this.clear(w.f, [0.6, 0.6, this.fr.f - 0.5, this.fr.d - 0.6], w.s[0])] } : w); } // 站在空地上。隔過間的樓層，原本那個位置可能變成牆，改找附近最空的
+  room({ f, i }) { if (f === 'pool') return f; const r = roomAt(lay(f, this.fr), i.x, i.z); return r ? r.sp : -1; } // 在哪個空間
+  beside(o, ...list) { const r = this.room(o); for (const t of list) { const i = this.things(o.f).find((i) => kin(i.t) === t && this.room({ f: o.f, i }) === r); if (i) return this.put({ f: o.f, i }, t); } return null; } // 跟這件家具同一間的
+  off(s, i) { const v = this.face(s.p || s.s, [i.x, i.z]) - s.r; return Math.abs(Math.atan2(Math.sin(v), Math.cos(v))); } // 坐在這裡，臉要轉多少才看得到那件東西
+  watch(o, ...list) { // 跟這塊螢幕同一間、又坐得正的位子。要轉七十度以上才看得到的不算
+    const r = this.room(o); return list.flatMap((t, k) => this.things(o.f).filter((i) => kin(i.t) === t && this.room({ f: o.f, i }) === r).flatMap((i) => (SEATS[t] || [USE[t]]).map((u) => { const s = this.put({ f: o.f, i }, t, u), a = this.off(s, o.i); return { s, a, c: a * 2 + k * 0.12 }; }))).filter((x) => x.a < 1.22).sort((a, b) => a.c - b.c)[0]?.s || null;
+  }
+  here(w) { return this.spot({ ...w, s: [this.clear(w.f, [0.6, 0.6, this.fr.f - 0.5, this.fr.d - 0.6], w.s[0])] }); } // 站在附近最空的地方
   // ---- 一群人站哪裡、坐哪裡 ----
-  seats(f, ...list) { return list.flatMap((t) => this.things(f).filter((i) => i.t === t).flatMap((i) => (SEATS[t] || [USE[t]]).map((u) => this.put({ f, i }, t, u)))); } // 這一層的每一個位子
+  seats(f, ...list) { return list.flatMap((t) => this.things(f).filter((i) => kin(i.t) === t).flatMap((i) => (SEATS[t] || [USE[t]]).map((u) => this.put({ f, i }, t, u)))); } // 這一層的每一個位子
   face([x, z], [a, b]) { return Math.atan2(a - x, b - z); }
   ring(f, c, n, { look = c, near = 0.8, far = 1.9, taken = [c] } = {}) { // 圍著一個點站 n 個人：不卡家具、看得到中間、隔開一個手臂。鏡頭從側面拍，所以盡量前後錯開，不要疊在一起
-    const nav = this.nav(f), out = [], all = []; for (let r = near; r <= far; r += 0.15) for (let i = 0; i < 24; i++) { const a = (i * TAU) / 24, p = [c[0] + Math.sin(a) * r, c[1] + Math.cos(a) * r], w = nav.cost(...p), g = w < 45 ? nav.along(c, p)[1] : 400; if (g < 400) all.push([p, (w - 1) * 0.7 + Math.abs(r - near - 0.3) * 0.6 + (g < 45 ? 0 : 14)]); } // 要擠過去才到得了的地方，真的沒位子才站
+    const nav = this.nav(f), out = [], all = []; for (let r = near; r <= far; r += 0.15) for (let i = 0; i < 24; i++) { const a = (i * TAU) / 24, p = [c[0] + Math.sin(a) * r, c[1] + Math.cos(a) * r], w = nav.cost(...p), g = w < 45 ? nav.along(c, p)[1] : 400; if (g < 400) all.push([p, (w - 1) * 0.7 + Math.abs(r - near - 0.3) * 0.6 + (g < 45 ? 0 : 14) + (w < 45 ? 0 : 40) + (Math.min(p[0], p[1], this.fr.w - p[0], this.fr.d - p[1]) < 0.26 ? 20 : 0)]); } // 要擠過去才到得了的地方，真的沒位子才站
     for (let k = 0; k < n; k++) { let b = null; for (const [p, v] of all) { let s = v; for (const q of [...taken, ...out.map((o) => o.s)]) { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); s += (d < 0.58 ? 30 : Math.max(0, 0.95 - d) * 1.5) + Math.max(0, 0.55 - Math.abs(wide(p) - wide(q))) * 5; } if (!b || s < b.s) b = { p, s }; } const p = b ? b.p : [c[0] + (k - 1) * 0.3, c[1] + 0.6 + k * 0.3]; out.push({ f, s: p, y: 0, h: 0, r: this.face(p, look) }); } return out;
   }
   row(f, n, gap = 0.64, gate = -9) { // 找一塊空地排成一排，面向鏡頭。gate：泳池爬梯在哪，不要站在它後面
