@@ -1,6 +1,7 @@
 // 擺放檢查：家具有沒有撞在一起、擋到門、卡到樓梯。純計算，不碰畫面。
 import { ITEMS, kin, gapTo } from './catalog.js';
 import { footprint, partitions, poolBox, aloft, solarOn, tankOn, TOP } from './plan.js';
+import { roomy } from './nav.js';
 import { lay } from './rooms.js';
 import { laneOf, onLane, wheels } from './yard.js';
 
@@ -56,14 +57,14 @@ function cells(i, fr) {
   g = { W, H, xs: [], zs: [] }; for (let x = x0 + 0.4; x < x1; x += 0.25) g.xs.push(snap(i, x, 0, fr).x); for (let z = z0 + 0.4; z < z1; z += 0.25) g.zs.push(snap(i, 0, z, fr).z); mine.set(key, g); return g;
 }
 // 找一個放得下的空位。near 有給就找離它最近的，方向也盡量照原本的。strict：真的沒位子就回傳 null
-export function freeSpot(type, floor, fr, items, bl, near, strict) {
+export function freeSpot(type, floor, fr, items, bl, near, strict, want) { // want：還要符合什麼才算好位置
   const flat = ITEMS[type].flat, high = ITEMS[type].s[2], cx = near?.x ?? fr.f / 2, cz = near?.z ?? fr.d / 2, first = near?.r ?? 0, far = near ? 1 : 0.5; let best = null;
   const full = [...bl.filter((b) => !b[3] || high > b[3]).map(([b]) => [b, 0.02]), ...(flat ? [] : items.filter((j) => !ITEMS[j.t].flat).map((j) => [footprint(j), near ? 0.02 : -0.05]))];
   [first, (first + 90) % 360].forEach((r, turn) => { // 每一格都看得到，但是從最近的開始看：找到以後，比它遠的就不用看了。一樣遠的，前面的優先
     const { W, H, xs, zs } = cells({ t: type, r }, fr), more = turn ? 0.2 : 0, cols = xs.map((x, n) => [Math.abs(x - cx), x, n]).sort(close), rows = zs.map((z, n) => [Math.abs(z - cz) * far, z, n]).sort(close); if (!cols.length) return;
     for (const [dz, z, row] of rows) { if (best && cols[0][0] + dz + more > best.k + 1e-9) break;
       const lo = z - H, hi = z + H, wall = full.filter(([b, g]) => Math.min(hi, b[3]) - Math.max(lo, b[1]) > g), shut = wall.filter(([b, g]) => b[2] - b[0] > g).map(([b, g]) => [b[0] - W + g + 1e-6, b[2] + W - g - 1e-6]); // shut：這一排裡一定會撞到的範圍
-      for (const [dx, x, col] of cols) { const k = dx + dz + more, at = (turn * 1e4 + row) * 1e4 + col; if (best && k > best.k) break; if ((best && k === best.k && at > best.at) || shut.some(([p, q]) => x > p && x < q)) continue; const a = [x - W, lo, x + W, hi]; if (!wall.some(([b, g]) => over(a, b, g))) best = { k, at, x, z, r }; }
+      for (const [dx, x, col] of cols) { const k = dx + dz + more, at = (turn * 1e4 + row) * 1e4 + col; if (best && k > best.k) break; if ((best && k === best.k && at > best.at) || shut.some(([p, q]) => x > p && x < q)) continue; const a = [x - W, lo, x + W, hi]; if (!wall.some(([b, g]) => over(a, b, g)) && (!want || want({ t: type, x, z, r }))) best = { k, at, x, z, r }; }
     }
   });
   return best ? { x: best.x, z: best.z, r: best.r } : strict ? null : { x: r2(near?.x ?? fr.f / 2), z: r2(near?.z ?? cz), r: first };
@@ -81,7 +82,8 @@ export function roofSpot(type, fr, items, pool) {
   return freeSpot(type, 'pool', fr, items, bl, { x: f * 0.6, z: (d + (pool.kind === 'none' ? 0 : poolBox(fr, pool).z1)) / 2 }, true);
 }
 // 院子的東西：有選前院後院就放那一塊，沒選就看是什麼。車停前面，發電機和水塔靠邊，其他放後院
-export function yardSpot(type, fr, items, zone, Z) {
+export function yardSpot(type, fr, items, zone, Z, back = []) { // back：1F 後面的落地窗，外面要走得出去
   const g = ITEMS[type].g, k = zone || (wheels(type) || type === 'mailbox' || type === 'charger' ? 'f' : g === '水電設備' && Z.s[2] - Z.s[0] > 1.6 ? 's' : Z.b[3] - Z.b[1] >= Math.min(...ITEMS[type].s.slice(0, 2)) + 0.4 ? 'b' : 'f'), [x0, z0, x1, z1] = Z[k], r = k === 'f' ? 180 : k === 's' ? 270 : 180, x = wheels(type) ? fr.f / 2 - 0.6 : g === '水電設備' && k === 'b' ? x0 + 1.4 : (x0 + x1) / 2, bl = blocks('yard', fr);
-  const rest = Object.entries(Z).filter(([q]) => q !== k).map(([, b]) => [b, '']), at = { x, z: (z0 + z1) / 2, r: wheels(type) ? 180 : r }, no = clear(type, bl, fr); for (const l of [no, bl]) { if (!l) continue; const s = freeSpot(type, 'yard', fr, items, [...l, ...rest], at, true) || (zone ? null : freeSpot(type, 'yard', fr, items, l, { ...at, r }, true)); if (s) return s; } return null; // 四種找法：那一塊、整個院子，都先避開車道
+  const rest = Object.entries(Z).filter(([q]) => q !== k).map(([, b]) => [b, '']), at = { x, z: (z0 + z1) / 2, r: wheels(type) ? 180 : r }, no = clear(type, bl, fr), room = roomy(fr, items, [back]), tries = g === '水電設備' || ITEMS[type].flat ? [null] : [(i) => room.fits(i) && room.push(i), room.fits, null];
+  for (const l of [no, bl]) for (const want of tries) { if (!l) continue; const s = freeSpot(type, 'yard', fr, items, [...l, ...rest], at, true, want) || (zone ? null : freeSpot(type, 'yard', fr, items, l, { ...at, r }, true, want)); if (s) return s; } return null; // 找法：先避開車道，真的沒地方才放車道；那一塊、整個院子都找，先找玩得到又不擋路的，再找放得下的
 }

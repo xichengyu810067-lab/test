@@ -60,7 +60,7 @@ export class View {
     if (i != null) { const y = h.floorY(i); return [[-0.4, y, -1.5], [fr.w + 0.4, y + 1.6, fr.d + (h.levels[i]?.cracs ? 1.4 : 0.4)]]; } // 機房那層後面有室外機陽台
     if (h.stage === 'land') { const b = h.site.bounds; return [[b.x0 - 0.4, 0, b.z0 - 0.4], [b.x1 + (h.site.far ? 11 : 0.4), DECK_Y + 3.2, b.z1 + (h.site.far ? 9 : 0.4)]]; } // 選了地點，旁邊那一帶也拍進去一點
     if (h.stage === 'util') { const b = h.site.bounds; return [[Math.min(-0.4, b.x0), -0.5, Math.max(b.z0 - 0.6, -4.6)], [fr.w + 0.5, h.baseY(5) + TANK + 5.2, Math.min(b.z1, fr.d + 3.2)]]; } // 水電：馬路接進來的那一段也要看得到
-    const top = (h.stage === 'build' ? 5 * FH : h.baseY(5)) + TANK + 4.3; return [[-0.8, 0, h.street ? -11 : -1.4], [fr.w + 0.8, top, fr.d + 0.8]]; // street：垃圾車來了，把馬路也拍進去
+    const top = (h.stage === 'build' ? 5 * FH : h.baseY(5)) + TANK + 4.3; const b = h.site?.bounds, y = h.street; return [[y === 's' ? b.x0 - 0.4 : -0.8, 0, y === 'road' ? -11 : y === 'f' ? Math.min(-1.4, b.z0 - 0.4) : -1.4], [fr.w + 0.8, top, y === 'b' ? b.z1 + 0.4 : fr.d + 0.8]]; // street：垃圾車來了，或是人在院子裡，那一塊也要拍進去
   }
   aim(p, ms = 900) { // p: {az, el, pad}
     this.pose = p; const [a, b, more] = this.box(), c = new THREE.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), near = p.near && this.goal, bend = this.bent = this.leaned = this.easing = (near && this.leanTo) || 0, az = p.az * D2R + bend, el = p.el * D2R;
@@ -89,11 +89,11 @@ export class View {
     return this.goal.clone().addScaledVector(rt, (-(i.l - i.r) / 2) * k).addScaledVector(up, ((i.t - i.b) / 2) * k);
   }
   chase(dt, snap = false) { // 每一格推一點點，角度和遠近留給使用者；搭電梯時自動退遠一點
-    if (!this.eyes || !this.goal) return; const q = snap ? 1 : 1 - Math.exp(-dt * 3.2), t = this.ctl.target, arm = this.cam.position.clone().sub(t), w0 = this.wide || 1; this.eyes.lerp(this.fly ? this.centre(...this.dest) : this.centre(arm), q); // 還在飛的時候，用飛到以後的距離來算
+    this.astray = !!(this.eyes && this.goal && this.fly); if (!this.eyes || !this.goal) return; const q = snap ? 1 : 1 - Math.exp(-dt * 3.2), t = this.ctl.target, arm = this.cam.position.clone().sub(t), w0 = this.wide || 1, to = this.fly ? this.centre(...this.dest) : this.centre(arm); this.eyes.lerp(to, q); // 還在飛的時候，用飛到以後的距離來算
     if (this.fly) return; const w = this.wide = w0 + ((this.wideTo || 1) - w0) * (snap ? 1 : 1 - Math.exp(-dt * 2.4)); arm.multiplyScalar(w / w0);
     const g = snap ? 1 : 1 - Math.exp(-dt * 4.5), [lo, hi] = this.rein, h = Math.atan2(arm.x, arm.z); if (Math.abs(h - lo - LEFT - this.leaned) > 0.1) this.leanTo = this.leaned = this.easing = 0; this.easing += ((this.leanTo || 0) - this.easing) * g; const a = (this.easing - this.leaned) * g; // leanTo：這件事要從旁邊一點看才看得到臉。使用者自己轉過六度以上，就停在他放的地方，不再幫忙轉；點一下、縮放不算
     if (a) { this.leaned += a; arm.applyAxisAngle(UP, Math.min(Math.max(hi, h), Math.max(Math.min(lo, h), h + a)) - h); } t.copy(this.eyes);
-     this.cam.position.copy(t).add(arm); this.cam.lookAt(t); this.cam.updateMatrixWorld(); this.moved();
+     this.cam.position.copy(t).add(arm); this.cam.lookAt(t); this.cam.updateMatrixWorld(); this.moved(); this.astray = t.distanceTo(to) > 0.02 || Math.abs((this.wideTo || 1) - w) > 0.01 || Math.abs((this.leanTo || 0) - this.easing) > 0.01; // astray：還沒走到定位。停著看的時候，也要走到了才休息
   }
   from(a) { const [arm, rt, up] = this.dest.map((v) => v.clone().applyAxisAngle(UP, a - this.bent)); return this.centre(arm, rt, up).add(arm); } // 跟著人走、再往旁邊轉 a 的話，鏡頭會在哪裡
   angle() { const v = this.cam.position.clone().sub(this.ctl.target); return { az: Math.atan2(v.x, v.z) / D2R, el: Math.asin(v.y / v.length()) / D2R }; } // 現在從哪個角度看

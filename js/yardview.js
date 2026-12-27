@@ -52,7 +52,7 @@ function gates(g, fr, S, { R, W, gate }, h) {
 
 // Y：{ R 留多寬, G 鋪什麼, W 圍什麼, gate 什麼門 }
 export function fenceView(fr, S, Y) {
-  const g = new THREE.Group(), { R, W, gate } = Y, p = new Pen(S), skins = [], h = W.h; for (const [k, l] of Object.entries(runs(fr, R, W))) for (const q of l) fence(p, skins, W[k], q, h, S);
+  const g = new THREE.Group(), { R, W, gate } = Y, p = new Pen(S), skins = [], h = W.h, sides = (g.userData.sides = {}); for (const [k, l] of Object.entries(runs(fr, R, W))) if (l.length) { const q = new Pen(S), s = []; for (const r of l) fence(q, s, W[k], r, h, S); const o = (sides[k] = q.done()); if (s.length) o.add(clad(s)); g.add(o); } // 四面分開：過一天的時候，擋在鏡頭前面的那一面會自己蹲下去
   if (W.f !== 'none' || gate !== 'none') { // 門柱，上面一盞小燈
     const z = -R.front + 0.11, H = Math.max(1.3, h) + 0.16, c = POST[W.f]; for (const [a, b, who] of openings(fr)) { if (who === 'door' && (gate === 'wood' || gate === 'torii')) continue; for (const x of [a - 0.11, b + 0.11]) { p.box(0.22, H, 0.22, x, LAWN, z, c); if (W.f === 'brick' || W.f === 'stone') { const [kind, ink] = W.f === 'brick' ? ['brick', '#a9583f'] : ['rock', '#b5a994']; for (const n of [-1, 1]) skins.push(['x', z + n * 0.114, n, x - 0.11, x + 0.11, LAWN, LAWN + H, { kind, ink }], ['z', x + n * 0.114, n, z - 0.11, z + 0.11, LAWN, LAWN + H, { kind, ink }]); } p.box(0.28, 0.05, 0.28, x, LAWN + H, z, CAP); p.box(0.13, 0.16, 0.13, x, LAWN + H + 0.05, z, '#ffe6bd', { layer: 'glow' }); p.box(0.18, 0.03, 0.18, x, LAWN + H + 0.21, z, INK); } }
   }

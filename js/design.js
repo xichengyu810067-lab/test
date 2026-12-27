@@ -2,6 +2,7 @@
 import { SIZES, FLOORS, DEFAULT_ORDER, frame, roofItems, tankOn, cleanPool } from './plan.js';
 import { ITEMS, LATER, kin } from './catalog.js';
 import { blocks, issues, clash, freeSpot, nearSpot, roofSpot, yardSpot, snap } from './fit.js';
+import { outs } from './nav.js';
 import { USES, classicPlan, blankPlan, cleanPlan, lay, spotsOf } from './rooms.js';
 import { cleanDeco, cleanPaint, plain, cleanHues } from './paint.js';
 import { furnishAll } from './arrange.js';
@@ -68,7 +69,7 @@ export function trade(D, kind) {
 }
 export function addRoof(D, t) { const s = Object.hasOwn(ITEMS, t) && roofSpot(t, frame(D.size, D.plans), D.items.pool, D.pool); if (!s) return null; const i = { id: fresh(t, D.items.pool), t, ...s }; D.items.pool = [...D.items.pool, i]; return i; }
 export function addAt(D, f, t) { // 水電設備放屋頂或院子
-  if (D.items[f].length >= MANY || !allowed(t, placeCode(f))) return null; if (f === 'pool') return addRoof(D, t); const s = yardSpot(t, yardFrame(D), D.items.yard, null, zonesOf(D)); if (!s) return null; const i = { id: fresh(t, yardAll(D)), t, ...s }; D.items.yard = [...D.items.yard, i]; return i;
+  if (D.items[f].length >= MANY || !allowed(t, placeCode(f))) return null; if (f === 'pool') return addRoof(D, t); const s = yardSpot(t, yardFrame(D), D.items.yard, null, zonesOf(D), outs(D)); if (!s) return null; const i = { id: fresh(t, yardAll(D)), t, ...s }; D.items.yard = [...D.items.yard, i]; return i;
 }
 export const fresh = (t, list) => { for (let n = 1; ; n++) { const id = `${t}-${n}`; if (!list.some((i) => i.id === id)) return id; } }; // 新家具的代號
 const set = (id) => id.replace(/\d+$/, ''), whole = (old, have) => (i) => { const g = old.filter((j) => set(j.id) === set(i.id)); return g.length ? g.every((j) => have.has(j.id)) : ![...have].some((id) => set(id) === set(i.id)); }; // 換大小的時候，新的預設多出來的要不要補：同一組（後牆的花台、兩棵樹）一座都沒刪過才補

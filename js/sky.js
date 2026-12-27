@@ -23,7 +23,7 @@ export function mix(p, q, t) { const o = {}; for (const n in p) o[n] = typeof p[
 
 export function skyAt(h, storm = false) {
   h = ((h % 24) + 24) % 24; let i = 1; while (i < KEYS.length - 1 && KEYS[i][0] <= h) i++; const [h0, p] = KEYS[i - 1], [h1, q] = KEYS[i], t = Math.min(1, Math.max(0, (h - h0) / (h1 - h0)));
-  const v = mix(p, q, t * t * (3 - 2 * t)); v.sun *= Math.min(1, Math.min(Math.abs(h - 18.5), Math.abs(h - 5.6)) / 0.3); return { ...(storm ? { ...mix(GREY, GLOOM, v.k), k: Math.max(v.k, GREY.k) } : v), ...sunAt(h) }; // 太陽換成月亮的那一刻先暗一下，影子才不會跳
+  const v = mix(p, q, t * t * (3 - 2 * t)); v.sun *= Math.min(1, Math.min(Math.abs(h - 18.5), Math.abs(h - 5.6)) / 0.3); const g = storm && { ...mix(GREY, GLOOM, v.k), k: Math.max(v.k, GREY.k) }; return { ...(!storm ? v : storm < 1 ? mix(v, g, storm) : g), ...sunAt(h) }; // storm 也可以是零點幾：颱風眼，天會亮一點。 // 太陽換成月亮的那一刻先暗一下，影子才不會跳
 }
 // 太陽從臨街那側升起、往左後方落下，光一直照得進剖開的那一面。日落以後換成固定的月光
 function sunAt(h) { if (h < 5.6 || h > 18.5) return { az: -128, el: 47 }; return { az: -128 + (h - 12) * 6.2, el: Math.max(5, 58 * Math.sin((Math.PI * (h - 5.6)) / 12.9)) }; }

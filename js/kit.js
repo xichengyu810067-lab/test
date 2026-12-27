@@ -33,7 +33,9 @@ const UP = [0, 1, 0], M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = 
 
 // 一支「筆」：先畫很多小零件，最後 done() 合併成一組。
 export class Pen {
-  constructor(S) { this.S = S; this.layers = {}; }
+  constructor(S) { this.S = S; this.layers = this.base = {}; this.bits = []; }
+  part(name, at, ry) { this.bits.push([name, at, ry, (this.layers = {})]); return this; } // 接下來畫的是會動的那一塊，at 是轉軸的位置。給了 ry 的話，座標從轉軸算起
+  body() { this.layers = this.base; return this; } // 回來畫不會動的
 
   put(geo, color, o = {}) {
     let g = geo.index ? geo.toNonIndexed() : geo;
@@ -78,8 +80,7 @@ export class Pen {
     return this.put(g, color, o);
   }
   done() {
-    const out = new THREE.Group();
-    for (const [layer, list] of Object.entries(this.layers)) {
+    const out = new THREE.Group(), join = (layers, to) => { for (const [layer, list] of Object.entries(layers)) {
       const g = mergeGeometries(list, false);
       list.forEach((x) => x.dispose());
       const m = new THREE.Mesh(g, mats[layer]);
@@ -87,9 +88,11 @@ export class Pen {
       m.castShadow = solid; m.receiveShadow = solid;
       if (layer === 'glass' || layer === 'pane') m.renderOrder = 3;
       m.userData.layer = layer;
-      out.add(m);
-    }
-    this.layers = {};
+      to.add(m);
+    } return to; };
+    join(this.base, out);
+    for (const [name, at, ry, layers] of this.bits) { const g = join(layers, new THREE.Group()); if (ry == null) for (const m of g.children) m.geometry.translate(-at[0], -at[1], -at[2]); g.userData.part = name; g.rotation.order = 'YXZ'; g.position.set(...at); g.rotation.y = ry || 0; out.add(g); }
+    this.layers = this.base = {}; this.bits = [];
     return out;
   }
 }
@@ -170,10 +173,10 @@ export function wall(pen, { axis, at, a, b, h, t = 0.14, open = [], color, frame
     col(u, w.a); slab(w.a, w.b, 0, s, color, { bury: [...down, U(-1), U(1)] }); slab(w.a, w.b, e, h, color, { bury: [...up, U(-1), U(1)] });
     if (skin && Math.min(e, H) > s) for (const [v, k] of [[w.a, 1], [w.b, -1]]) { for (const q of [-1, 1]) { const m = s + (Math.min(e, H) - s) / 2, g = new THREE.PlaneGeometry(t / 2, Math.min(e, H) - s), z = at + (q * (skin.n[0] + skin.n[2]) * t) / 4, c = q > 0 ? skin.color : color; if (axis === 'x') pen.put(g, c, { x: v + k * 0.001, y: y + m, z, ry: (k * Math.PI) / 2 }); else pen.put(g, c, { x: z, y: y + m, z: v + k * 0.001, ry: k > 0 ? 0 : Math.PI }); } } // 門窗兩側看得到的牆厚：外面一半是外牆色
     if (w.kind === 'window' || w.kind === 'glass') {
-      slab(w.a, w.b, s, e, '#ffffff', { layer: 'pane', t: 0.03 });
+      if (!w.slide) slab(w.a, w.b, s, e, '#ffffff', { layer: 'pane', t: 0.03 }); // 拉得開的那幾片另外畫（house.js 的 hang）
       slab(w.a, w.b, s, s + f, frame, { t: t + 0.03 }); slab(w.a, w.b, e - f, e, frame, { t: t + 0.03 });
       const n = Math.max(1, Math.round((w.b - w.a) / (w.kind === 'glass' ? 1.3 : 1.1)));
-      for (let i = 0; i <= n; i++) { const c = w.a + (w.b - w.a) * i / n; slab(Math.max(w.a, c - f / 2), Math.min(w.b, c + f / 2), s, e, frame, { t: 0.06 }); }
+      for (let i = 0; i <= n && !w.slide; i++) { const c = w.a + (w.b - w.a) * i / n; slab(Math.max(w.a, c - f / 2), Math.min(w.b, c + f / 2), s, e, frame, { t: 0.06 }); }
     } else if (w.kind === 'block') { // 玻璃磚：透光但看不透
       slab(w.a, w.b, s, e, '#e4f3ef', { layer: 'shiny', t: t * 0.66 }); const n = Math.max(1, Math.round((w.b - w.a) / 0.2)), k = Math.max(1, Math.round((e - s) / 0.2));
       for (let i = 0; i <= n; i++) { const c = w.a + ((w.b - w.a) * i) / n; slab(Math.max(w.a, c - 0.008), Math.min(w.b, c + 0.008), s, e, '#a9c9c4', { t: t * 0.66 + 0.012 }); }

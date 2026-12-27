@@ -4,6 +4,7 @@ import { compute } from './sim.js';
 import { ITEMS, kin, gapTo, zh } from './catalog.js';
 import { GEAR, gearNow, cleanGear } from './gear.js';
 import { blocks, issues, snap, freeSpot, nearSpot, roofSpot, yardSpot } from './fit.js';
+import { outs } from './nav.js';
 import { clean, resize, setPool, trade, fresh, defaults, yardWas, moveYard, tidyYard, backIn, edges, yardAll } from './design.js';
 import { frameFor, reach as reachOf, soilOf, fenceOf, zonesOf, zoneAt, cleanYard, outKit, ZONES, jams } from './yard.js';
 import { lay, roomAt, roomName } from './rooms.js';
@@ -17,7 +18,8 @@ import { utilPanel, utiler, chart24, eaters } from './utilpanel.js';
 import { routes } from './util.js';
 import { placePanel } from './place.js';
 import { quotePanel, teller } from './quote.js';
-import { dayPanel } from './dayview.js';
+import { dayPanel, lit } from './dayview.js';
+import { asked, calls } from './garden.js';
 import { rooms, kept, lost, say as listed } from './editor.js';
 import { dresser, fillChips, trayHTML, keptBy, SWAPS } from './dress.js';
 import { racker } from './server.js';
@@ -26,7 +28,7 @@ import { summary } from './advice.js';
 import { dyed } from './paint.js';
 import { STYLES } from './styles.js';
 import { PLACES } from './places.js';
-import { toStation, keyOf, placeOf, kindOf, tabsOf, tabNow, stageOf, stepsHTML, liftHTML, hint, hasRacks } from './stations.js';
+import { LEVEL, toStation, keyOf, placeOf, kindOf, tabsOf, tabNow, stageOf, stepsHTML, liftHTML, hint, hasRacks } from './stations.js';
 import { val } from './numbers.js';
 import { esc, tie } from './ui.js';
 import { nightAt } from './sky.js';
@@ -67,7 +69,7 @@ function paintSel() {
   const i = chosen(), bar = $('edit'), on = ui.stage === 'furnish' && !!i; bar.hidden = !on;
   if (on) { // 只換名字和色盤，按住的按鈕才不會被換掉
     const bad = ui.bad[i.id], h = trayHTML(i, ui.slot, Object.values(D.items).some((l) => l.some((j) => j.t === i.t && (j.c !== i.c || j.c2 !== i.c2)))), open = !!ui.tray && !!h, t = $('tray'), d = $('e-dye');
-    bar.querySelector('.who').innerHTML = `<b>${ITEMS[i.t].n}</b>${bad ? `<span class="bad">${esc(bad)}</span>` : ''}`; d.textContent = SWAPS[kin(i.t)]?.b || '換色'; d.disabled = !h; d.setAttribute('aria-expanded', open); t.setAttribute('aria-label', d.textContent); t.hidden = !open; if (open && tray !== h) t.innerHTML = tray = h;
+    bar.querySelector('.who').innerHTML = `<b>${ITEMS[i.t].n}</b>${bad ? `<span class="bad">${esc(bad)}</span>` : ''}`; d.textContent = SWAPS[kin(i.t)]?.b || '換色'; d.disabled = !h; d.setAttribute('aria-expanded', open); const job = ui.at === 6 && calls(kin(i.t), ui.day.kind)[0], ask = $('e-call'); ask.hidden = !job; if (job) ask.textContent = zh`叫${job.kind === 'party' ? '大家' : '小人'}來${job.n.replace('在院子', '')}`; t.setAttribute('aria-label', d.textContent); t.hidden = !open; if (open && tray !== h) t.innerHTML = tray = h;
   } else tray = '';
   for (const b of panel.querySelectorAll('[data-do=pick]')) b.setAttribute('aria-pressed', b.dataset.v === ui.sel); if (ui.stage === 'furnish') scene?.view.select(i, i && ui.bad[i.id]); // 其他頁由 scene 自己決定要不要框
 }
@@ -79,7 +81,7 @@ function focusOn(id, list = []) {
 }
 let under = ''; // 正在按的那顆按鈕
 function draw({ top = false, free = false } = {}) { // free：清單要往下展開，不用把按鈕留在原地
-  stale = false; const box = document.activeElement, keep = box?.id, list = panel.contains(box) ? order() : [], caret = box?.matches?.('[data-pal],[data-room]') ? box.selectionEnd : null, pin = top || free ? '' : ui.at === 'live' ? 'trip' : [under, keep].find((id) => id && panel.contains($(id))) || '', y0 = pin ? $(pin)?.getBoundingClientRect().top : null;
+  stale = false; const box = document.activeElement, keep = box?.tagName === 'H2' && panel.contains(box) ? '-' : box?.id, list = panel.contains(box) ? order() : [], caret = box?.matches?.('[data-pal],[data-room]') ? box.selectionEnd : null, pin = top || free ? '' : ui.at === 'live' ? 'trip' : [under, keep].find((id) => id && panel.contains($(id))) || '', y0 = pin ? $(pin)?.getBoundingClientRect().top : null;
   ui.focus = typeof ui.at === 'number' ? ui.at : null; C = compute(D); ui.stage = stageOf(D, ui); if (ui.at === 'live') schedule(); if (ui.at === 'cost') quote.reckon(); ui.undo = past.length > 0; ui.redo = future.length > 0; check(); if (ui.sel && (!chosen() || ui.stage !== 'furnish')) ui.sel = null; if (ui.room && ui.focus === 6 && !'fbs'.includes(ui.room)) ui.room = null; if (ui.room && ui.focus < 5 && ui.focus != null && !(ui.room === 'hall' && ui.stage === 'fit') && !lay(floorNow(), C.fr).all.some((r) => r.id === ui.room)) ui.room = null;
   app.dataset.stage = ui.stage; app.dataset.at = kindOf(ui.at) || ui.at; $('steps').innerHTML = stepsHTML(ui.at); panel.innerHTML = tie(PANEL[kindOf(ui.at) || ui.at](D, C, ui)); fillChips(panel);
   const lift = $('lift'), live = ui.at === 'live'; lift.innerHTML = liftHTML(D, ui); lift.classList.toggle('mini', ui.focus != null || live);
@@ -87,7 +89,7 @@ function draw({ top = false, free = false } = {}) { // free：清單要往下展
   tell(hint(D, ui)); refresh(); if (top) { side.scrollTop = 0; const now = $('steps').querySelector('[aria-current]'), bar = $('steps'); if (now) bar.scrollTo({ left: now.offsetLeft - (bar.clientWidth - now.offsetWidth) / 2, behavior: still() ? 'auto' : 'smooth' }); }
   if (scene) { inset(); scene.update(sceneState()); } paintSel(); if (live) { painted = -1; mark24(); if (ui.day.playing) run(); }
   if (y0 != null && (side.scrollTop > 0 || pin.startsWith('tab-')) && $(pin)) side.scrollTop += $(pin).getBoundingClientRect().top - y0; // 上面多出或少掉一張卡片時，手指下的東西不要跳走
-  if (keep && document.activeElement?.id !== keep) focusOn(keep, top ? [] : list); if (caret != null) $(keep)?.setSelectionRange(caret, caret); spare(); // 名字打到一半遇到重畫，游標留在原來的地方
+  if (keep && !(document.activeElement?.id === keep && reach(document.activeElement))) focusOn(keep, top ? [] : list); if (caret != null) $(keep)?.setSelectionRange(caret, caret); spare(); // 名字打到一半遇到重畫，游標留在原來的地方
 }
 let fading = 0; // 操作提示：換頁時出現，幾秒後或碰到畫面就收起來
 function tell(t) { const h = $('hint'); if (h.textContent === t && fading) return; h.textContent = t; h.classList.remove('gone'); clearTimeout(fading); fading = setTimeout(() => h.classList.add('gone'), 8000); }
@@ -133,8 +135,8 @@ const cloud = saver({ at: () => D.at, settled: settledD, idle: () => !held && !p
 
 // ---------- 走到某一站 ----------
 function go(v, tab = '', to = '') { // to：直接帶到那一個選項
-  const at = toStation(v), was = ui.at; if (at == null) return; dress.unpeek(); $('print')?.remove(); if (tab) ui.tab[kindOf(at)] = tab; ui.at = at; ui.sel = ui.room = ui.fresh = ui.kin = null; ui.tray = false; ui.kind = ui.group = '';
-  if (at !== 'live') ui.day.playing = false; else if (was !== 'live') { if (ui.day.over || (ui.today && ui.day.t >= ui.today.total - 0.05)) nextDay(); ui.day.playing = !still(); if (still()) ui.day.follow = false; } // 走進「入住」就開始過；系統設定少一點動畫的話，等按了再開始
+  const at = toStation(v), was = ui.at, left = was === 'live' && at === 6 && !tab ? D.items.yard.find((i) => i.id === ui.left) : null; if (at == null) return; dress.unpeek(); $('print')?.remove(); if (tab) ui.tab[kindOf(at)] = tab; ui.at = at; ui.sel = ui.room = ui.fresh = ui.kin = null; ui.tray = false; ui.kind = ui.group = ''; if (left) { ui.tab.yard = 'items'; ui.sel = left.id; ui.group = ITEMS[left.t].g; } if (at !== was) ui.left = null; // left：剛才在院子叫他來用的那一件，回來的時候還選著
+  if (at !== 'live') ui.day.playing = false; else if (was !== 'live') { if (ui.day.over || (ui.today && ui.day.t >= ui.today.total - 0.05)) nextDay(); else eager(); ui.day.playing = !still(); if (still()) ui.day.follow = false; } // 走進「入住」就開始過；系統設定少一點動畫的話，等按了再開始
   if (at !== was && !$('toast-ok')) quiet(true); if (at !== was) quote[at === 'cost' ? 'enter' : 'leave'](); draw({ top: true }); if (at === was && !to) scene?.home(); if (to) bringTo(to); // 再按一次同一站，鏡頭擺回來
 }
 function select(id) { ui.sel = id; paintSel(); }
@@ -146,9 +148,10 @@ try { const d = JSON.parse(localStorage.getItem(DAYS_KEY)) || {}; Object.assign(
 Object.assign(ui.day, { n: days.n, had: days.had, kind: days.kind, pals: days.pals, invite: !days.last.party });
 const keepDays = () => { days.kind = ui.day.kind; try { localStorage.setItem(DAYS_KEY, J(days)); } catch { /* 不能記也能玩 */ } };
 let typed = -1e9, planned = '', beat = 0, beatAt = 0, settleUntil = 0, painted = -1, wrote = 0, pokes = 0;
+let plot = {}; const atlas = () => { const key = J([D.size, D.order, D.items, D.plans, D.pool, D.area, D.yard, D.lot, D.ground, D.wall, D.gate, D.gear, D.util, D.habit]); if (plot.key !== key) plot = { key, D: JSON.parse(J(D)), navs: {} }; return plot; }; // 房子和院子沒改過，找路的地圖就沿用，點一個活動才不用全部重算
 function schedule() { // 設計或日子換了就重排行程，停在同一個時刻
-  const { day } = ui, { kind, n } = day, cat = day.cat ?? newCat(), key = J([D.size, D.order, D.items, D.plans, D.pool, D.area, D.yard, D.gear, kind, n, cat]);
-  if (key !== planned) { const same = ui.today && ui.today.kind === kind && ui.today.n === n, h = same ? ui.today.hour(day.t) : 0; ui.today = new Day(JSON.parse(J(D)), C, n, DAYS[kind].run, { kind, cat, storm: !!DAYS[kind].storm }); planned = key; if (same) day.t = day.t < 0.1 ? 0 : ui.today.when(h); else day.t = Math.min(day.t, ui.today.total); if (day.over) day.over = null; }
+  const { day } = ui, { kind, n } = day, cat = day.cat ?? newCat(), { key: home, D: H, navs } = atlas(), base = J([home, kind]), key = J([base, n, cat, day.wish]);
+  if (key !== planned) { const same = ui.today && ui.today.kind === kind && ui.today.n === n, h = same ? ui.today.hour(day.t) : 0; ui.today = new Day(H, C, n, DAYS[kind].run, { kind, cat, navs, storm: !!DAYS[kind].storm, wish: day.wish, base, menu: ui.today?.base === base ? ui.today.menu : null }); planned = key; if (same) day.t = day.t < 0.1 ? 0 : ui.today.when(h); else day.t = Math.min(day.t, ui.today.total); if (day.over) day.over = null; }
   look();
 }
 function look() { const s = ui.now = ui.today.at(ui.day.t); ui.hour = s.hour; ui.vital = vitals(ui.today, s); return s; }
@@ -158,7 +161,7 @@ function step(t) {
   beat = 0; if (ui.at !== 'live' || !ui.today) return; const { day } = ui, dt = Math.min(0.1, Math.max(0, (t - beatAt) / 1000)); beatAt = t;
   if (day.playing && pull?.t.id !== 'hour' && /ready|flat/.test(viewEl.className)) day.t = Math.min(ui.today.total, day.t + dt * day.speed);
   const s = look(); scene?.act(s, Math.max(dt, 0.001)); if (day.playing && s.fx === 'photo' && s.k > 0.67 && s.k < 0.9 && !$('print') && !printed) print(); else if (printed && s.fx !== 'photo') printed = false; if (t - wrote > 90 || s.n !== painted) { wrote = t; mark24(); }
-  const end = !day.over && day.t >= ui.today.total - 0.01 && pull?.t.id !== 'hour'; if (end && t - typed > 4000) return bedtime(); if (day.playing || end || t < settleUntil) beat = requestAnimationFrame(step); else { mark24(); scene?.pause(); }
+  const end = !day.over && day.t >= ui.today.total - 0.01 && pull?.t.id !== 'hour'; if (end && t - typed > 4000) return bedtime(); if (day.playing || end || t < settleUntil || scene?.view.astray) beat = requestAnimationFrame(step); else { mark24(); scene?.pause(); }
 }
 // 大合照：閃光燈一亮就洗出來，從畫面下面滑上來，過一會兒收走；一天結束的卡片上再看大張的
 let printed = false; function develop() { const key = planned + J([D.style, D.deco, D.paint]); if (ui.album && shotOf === key) return; film = (!viewEl.classList.contains('flat') && scene?.photo(ui.today)) || null; ui.album = film?.toDataURL('image/jpeg', 0.88) || null; shotOf = key; }
@@ -167,29 +170,36 @@ function mark24() { // 只換會變的字，播放的時候面板不重畫
   const { day, now: s } = ui; viewEl.classList.toggle('dark', nightNow()); write();
   const bar = $('hour'); if (bar) { if (pull?.t !== bar) bar.value = ui.hour; $('trip').style.setProperty('--x', (ui.hour - ui.today.start) / (ui.today.end - ui.today.start)); if (!(day.playing && document.activeElement === bar && s.n === painted && performance.now() > settleUntil)) bar.setAttribute('aria-valuetext', val('when', D, C, ui)); } // 播放時焦點停在滑桿上，換一件事才唸，不然會唸個不停
   for (const b of document.querySelectorAll('#lift [data-do=visit]')) b.setAttribute('aria-current', +b.dataset.v === (s.riding ? Math.round(s.lift) : s.f) ? 'location' : 'false');
-  if (s.n === painted) return; painted = s.n; $('plan')?.querySelectorAll('button').forEach((b, i) => { b.className = i < s.n ? 'past' : ''; b.setAttribute('aria-current', i === s.n ? 'step' : 'false'); });
+  if (s.n === painted) return; painted = s.n; const on = lit(ui); for (const b of panel.querySelectorAll('[data-do=wish]')) b.setAttribute('aria-pressed', b.dataset.v === on); $('plan')?.querySelectorAll('button').forEach((b, i) => { b.className = i < s.n ? 'past' : ''; b.setAttribute('aria-current', i === s.n ? 'step' : 'false'); });
   const t = `${hhmm(s.ev.h)} ${s.ev.name}。${day.playing && day.speed > 1 ? '' : s.ev.say.map((x, i) => (s.ev.by.every((k) => k < 0) ? x : `${day.pals[s.ev.by[i]] || '你'}說，${x}`)).join('')}`; if (!day.over && $('said').textContent !== t) $('said').textContent = t; // 給讀螢幕軟體：幾點、在做什麼、說了什麼
 }
-function seek(e) { if (!e) return; const { day } = ui; day.t = day.playing ? Math.max(e.go, e.t - 0.6) : e.t + Math.min(1.6, (e.t1 - e.t) * 0.4); settleUntil = performance.now() + 1500; if (day.over) { day.over = null; return draw(), run(); } run(); }
-function visit(i) { const { today: T, day } = ui, list = T.events.filter((e) => e.level === i); if (!list.length) { const t = `今天不去${i === 5 ? '屋頂' : ` ${i + 1} 樓`}。`; if (!scene) return toast(t); $('said').textContent = t; return scene.poke(t); } if (!day.follow) { day.follow = true; draw(); } seek(list.find((e) => e.t > day.t + 0.7) || list[0]); } // 按樓層：跳到下一次在那一層的時候
+function seek(e, lead = 0.6) { if (!e) return; const { day } = ui; day.t = day.playing ? Math.max(e.go, e.t - lead) : e.t + Math.min(1.6, (e.t1 - e.t) * 0.4); settleUntil = performance.now() + 1500; if (day.over) { day.over = null; return draw(), run(); } run(); }
+function visit(i) { const { today: T, day } = ui, list = T.events.filter((e) => e.level === i); if (!list.length) { const t = `今天不去${i > 4 ? LEVEL[i] : ` ${i + 1} 樓`}。`; if (!scene) return toast(t); $('said').textContent = t; return scene.poke(t); } if (!day.follow) { day.follow = true; draw(); } seek(list.find((e) => e.t > day.t + 0.7) || list[0]); } // 按樓層：跳到下一次在那一層的時候
+function wish(v) { const { day } = ui; if (day.over || day.t >= ui.today.total - 0.05) nextDay(); Object.assign(day, { wish: v, playing: true, follow: true }); draw(); seek(ui.today.events.find((e) => e.id === asked(day)[0]), 2.4); } // 去院子做這一樣：今天的行程換成它，從走出門那裡開始看
+let turn = 0; const soon = (b, fn) => { const n = ++turn, at = ui.at; for (const o of b?.parentElement?.querySelectorAll('[aria-pressed]') || []) o.setAttribute('aria-pressed', o === b); requestAnimationFrame(() => setTimeout(() => { if (n === turn && ui.at === at) fn(); })); }; // 排一天的行程要算一下：先讓按到的那顆亮起來
+function eager() { const { newest: id, day } = ui, i = id && D.items.yard.find((q) => q.id === id), c = i && calls(kin(i.t)).find((q) => q.kind === day.kind), e = c && day.t > 0 && ui.today?.events.find((x) => x.id === c.v.split('_')[0]); if (c && !(e && day.t > e.go)) { day.wish = `${c.v}_${id}`; ui.newest = null; } } // 院子剛擺了新東西：下一次出門就先用它，不用等輪到
+function call() { // 在院子選了一件東西，叫小人來用它。這種日子做不成，就換一種日子
+  const i = chosen(), was = ui.day.kind, list = calls(kin(i?.t), was); if (!i || ui.at !== 6) return; for (const { kind, v, n } of list) { if (kind === 'storm' && list[0].kind !== 'storm') continue; const w = `${v}_${i.id}`, T = new Day(atlas().D, C, days.n, DAYS[kind].run, { kind, cat: 0, navs: atlas().navs, storm: !!DAYS[kind].storm, wish: w }), e = T.events.find((q) => q.id === asked(T)[0]); if (e?.name !== n || (e.item && e.item.id !== i.id)) continue; ui.day.kind = kind; if (kind !== was) nextDay(); go('live'); ui.left = i.id; keepDays(); wish(w); if (kind !== was) toast(list[0].kind === 'party' && kind !== 'party' ? '旁邊站不下四個人，先讓小人自己玩。' : `${n}要等${DAYS[kind].name}，日子幫你換過去了。`); return; }
+  toast(kin(i.t) === 'goal' ? `${ITEMS[i.t].n}前面太擠，沒地方助跑。空出來再叫。` : `${ITEMS[i.t].n}旁邊太擠，小人走不過去。留一點空位再叫。`);
+}
 function bedtime() { // 一天過完：發稱號
   const { day, today: T } = ui, v = T.tally(T.total), title = day.won?.key === planned ? day.won.title : titleFor(T, day.kind, days.had); day.won = { key: planned, title }; day.playing = false; // 同一天倒回去再看一次，稱號不會變
   day.over = { title, v, was: days.last[day.kind]?.floors, next: ['party', 'storm', 'lazy', 'normal'].find((k) => k !== day.kind && !days.last[k]) }; days.n = day.n + 1; if (!days.had.includes(title)) days.had = ui.day.had = [...days.had, title]; days.last[day.kind] = { floors: v.floors }; if (T.cat === 1) days.cat = true; day.invite = !days.last.party; develop(); keepDays(); $('said').textContent = `一天過完了，今天的稱號：${title}`; draw(); scene?.pause();
   const c = panel.querySelector('.card'), y = (e, k) => e.getBoundingClientRect()[k] - side.getBoundingClientRect().top + side.scrollTop; side.scrollTo({ top: Math.max(0, Math.min(y(c, 'top') - $('steps').offsetHeight - 8, y(c.querySelector('.row'), 'bottom') + 12 - side.clientHeight)), behavior: still() ? 'auto' : 'smooth' }); // 稱號和按鈕都要看得到
 }
 function newCat() { return (ui.day.cat = days.cat ? 2 : ui.day.n > 0 && ui.day.kind !== 'lazy' ? 1 : 0); } // 第二天起，機櫃上會多一隻貓。1：今天第一次見面
-function nextDay() { $('print')?.remove(); Object.assign(ui.day, { n: days.n, t: 0, over: null, playing: false }); ui.album = null; newCat(); }
+function nextDay() { $('print')?.remove(); Object.assign(ui.day, { n: days.n, t: 0, over: null, playing: false, wish: null }); eager(); ui.album = null; newCat(); }
 
 // ---------- 家具 ----------
 function edit(fn, tag) { const i = chosen(); if (!i) return; change(() => { fn(i, D.items[floorNow()]); }, tag && `${tag}:${i.id}`); }
 const put = (i, x, z, magnet) => Object.assign(i, snap(i, x, z, frameAt(), magnet));
 function spotFor(t, near) { // 新的一件放哪裡：複製的放旁邊，熱泵和電有固定的角落，其他的找適合的房間
-  const f = floorNow(), fr = frameAt(), list = D.items[f]; if (f === 'yard') return near ? nearSpot(t, fr, list, fr.bl, near) : yardSpot(t, fr, list, ui.room, zonesOf(D)); if (near) return f !== 'pool' && ITEMS[t].g === '機房' ? seat(f, fr, list, t, home(lay(f, fr), near).id) : freeSpot(t, f, fr, list, blocked(f), near, true); if (f !== 'pool') return seat(f, fr, list, t, ui.room || undefined); return ITEMS[t].g === '水電設備' ? roofSpot(t, fr, list, D.pool) : freeSpot(t, f, fr, list, blocked(f), { x: fr.f / 2, z: fr.d - 1.5 }, true);
+  const f = floorNow(), fr = frameAt(), list = D.items[f]; if (f === 'yard') return near ? nearSpot(t, fr, list, fr.bl, near) : yardSpot(t, fr, list, ui.room, zonesOf(D), outs(D)); if (near) return f !== 'pool' && ITEMS[t].g === '機房' ? seat(f, fr, list, t, home(lay(f, fr), near).id) : freeSpot(t, f, fr, list, blocked(f), near, true); if (f !== 'pool') return seat(f, fr, list, t, ui.room || undefined); return ITEMS[t].g === '水電設備' ? roofSpot(t, fr, list, D.pool) : freeSpot(t, f, fr, list, blocked(f), { x: fr.f / 2, z: fr.d - 1.5 }, true);
 }
 function add(t, near) {
   const list = here(), name = gapTo(ITEMS[t].n), r = ui.room && ui.focus < 5 ? lay(floorNow(), frameOf(D)).all.find((q) => q.id === ui.room) : null; if (list.length >= MANY) return toast(ui.focus === 6 ? '院子擺太滿，連貓都走不過去了。先收掉幾件吧。' : '這層東西太多，門都快打不開了。先拿掉幾件吧。');
   const s = spotFor(t, near), z = ui.focus === 6 && ZONES[ui.room]; if (!s) return toast(near ? `旁邊沒有位子再放一件${name}了。` : r || z ? `${z || esc(roomName(r))}放不下${name}了。換一${z ? '塊' : '間'}，或讓它自動挑。` : `${ui.focus === 6 ? '院子' : ui.focus === 5 ? '屋頂' : '這層'}放不下${name}了。${ui.focus === 6 ? '把院子留大一點，或先收掉一兩件。' : '先收掉一兩件。'}`, (r || z) && !near ? { act: ['into', '自動挑', 'auto'] } : {});
-  const i = { id: fresh(t, ui.focus === 6 ? yardAll(D) : list), t, x: s.x, z: s.z, r: s.r, ...(near?.c && { c: near.c }), ...(near?.c2 && { c2: near.c2 }) }; change(() => { D.items[floorNow()] = [...list, i]; ui.sel = i.id; }); if (ui.focus === 6 && jams(frameAt(), i)) toast('只剩車道放得下，車子會開不出去喔。', { back: '復原' });
+  const i = { id: fresh(t, ui.focus === 6 ? yardAll(D) : list), t, x: s.x, z: s.z, r: s.r, ...(near?.c && { c: near.c }), ...(near?.c2 && { c2: near.c2 }) }; change(() => { D.items[floorNow()] = [...list, i]; ui.sel = i.id; }); if (ui.focus === 6 && calls(kin(t)).length) ui.newest = i.id; if (ui.focus === 6 && jams(frameAt(), i)) toast('只剩車道放得下，車子會開不出去喔。', { back: '復原' });
 }
 function nudgeBy(sx, sy, step) { // 依照目前視角，把「往右、往上」換成房子裡的方向
   const c = scene?.view.cam.matrixWorld.elements, a = c ? Math.atan2(c[2], c[0]) : 0, q = Math.round(a / (Math.PI / 2)) * (Math.PI / 2), rx = Math.round(Math.cos(q)), rz = Math.round(Math.sin(q));
@@ -203,8 +213,8 @@ const ACTS = {
   tab: (v, b) => { dress.unpeek(); ui.tab[kindOf(ui.at)] = v; ui.sel = null; if (ui.at === 6) ui.room = null; ui.tray = false; ui.kind = ui.group = ''; draw({ top: b?.id !== `tab-${v}` }); },
   begin: (v) => { if (!change(() => { D = trade(D, v); })) return; ui.room = ui.fresh = null; days.bill = null; keepDays(); toast({ hollow: '現在是一棟空屋，從 1F 開始蓋你的夢。', sample: '換成示範屋了，喜歡哪裡就留哪裡。', spare: '換回上一棟了。' }[v], { back: '復原', act: v === 'hollow' ? ['step', '去 1F', 0] : null }); },
   cut: () => { ui.was = null; ui.cut = !ui.cut; draw(); }, night: () => { ui.was = null; ui.night = !nightNow(); draw(); }, spin: (v) => { scene?.view.spin(+v); linger(1200); }, zoom: (v) => { scene?.view.zoom(+v); linger(1000); },
-  live: () => { const d = ui.day; if (d.over || (!d.playing && ui.today && d.t >= ui.today.total - 0.05)) { nextDay(); d.playing = true; return draw(); } d.playing = !d.playing; mark24(); if (d.playing) run(); else scene?.pause(); }, kind: (v) => { if (v === ui.day.kind && !ui.day.over) return; ui.day.kind = v; nextDay(); ui.day.playing = true; keepDays(); draw(); },
-  jump: (v) => { const { t } = ui.day, E = ui.today.events, i = ui.today.now(t); seek(v > 0 ? E[Math.min(E.length - 1, i + 1)] : t - E[i].t > 2.5 ? E[i] : E[Math.max(0, i - 1)]); }, event: (v) => seek(ui.today.events[+v]), visit: (v) => visit(+v),
+  live: () => { const d = ui.day; if (d.over || (!d.playing && ui.today && d.t >= ui.today.total - 0.05)) { nextDay(); d.playing = true; return draw(); } d.playing = !d.playing; mark24(); if (d.playing) run(); else scene?.pause(); }, kind: (v, b) => { if (v === ui.day.kind && !ui.day.over) return; soon(b, () => { ui.day.kind = v; nextDay(); ui.day.playing = true; keepDays(); draw(); }); },
+  jump: (v) => { const { t } = ui.day, E = ui.today.events, i = ui.today.now(t); seek(v > 0 ? E[Math.min(E.length - 1, i + 1)] : t - E[i].t > 2.5 ? E[i] : E[Math.max(0, i - 1)]); }, event: (v) => seek(ui.today.events[+v]), wish: (v, b) => soon(b, () => wish(v)), wishes: () => { const n = panel.querySelectorAll('[data-do=wish]').length; ui.wishes = true; draw({ free: true }); panel.querySelectorAll('[data-do=wish]')[n]?.focus({ preventScroll: true }); }, call: () => call(), visit: (v) => visit(+v),
   pace: () => { ui.day.speed = { 1: 2, 2: 4, 4: 1 }[ui.day.speed]; mark24(); }, follow: () => { ui.day.follow = !ui.day.follow; draw(); linger(1500); },
   tip: (v, b) => { const [tab, to] = (b.dataset.at || '').split(':'), f = v === 'rack' ? D.order.concat('garage').find((k) => hasRacks(D, k)) : v === 'sleep' ? roomsIn(D).find((q) => ['bedroom', 'kids', 'elder', 'guest'].includes(q.r.u))?.floor || 'bed' : v === 'fun' ? roomsIn(D).find((q) => ['game', 'cinema', 'ktv', 'living', 'bar'].includes(q.r.u))?.floor || 'play' : v; go(D.items[f] ? placeOf(D, f) : f, tab, to); if (v === 'rack' && !to) return; if (tab === 'items' && to) { ui.group = to; draw(); } }, // 一天過完的那句建議：帶到改得了的地方
   size: (v) => { let got; if (change(() => { got = toSize(v); })) toast(zh`房子換成${{ s: '小棟', m: '剛好', l: '大棟' }[v]}的了，家具照比例搬過去。` + lost(got || {}), { back: '復原' }); }, up: (v) => swap(+v, +v + 1), down: (v) => swap(+v, +v - 1),
@@ -254,9 +264,9 @@ for (const n of ['pointerup', 'pointercancel']) window.addEventListener(n, letGo
 // 滑桿：拉的時候只更新數字，放開才算一次修改；捲動頁面時不小心碰到就還原
 const setPath = (path, v) => { if (path.startsWith('lot.')) { const was = JSON.parse(pull.before); pull.by ||= shelve(was); D.items = { ...D.items, yard: was.items.yard }; D.away = was.away; D.lot = { ...reachOf(D), [path.slice(4)]: v }; D.lot = cleanYard(D).lot; return reshape(() => moveYard(D, yardWas(was)), pull.by); } const p = path.split('.'), last = p.pop(); let o = D; for (const k of p) o = o[k] = { ...o[k] }; o[last] = v; };
 const isRange = (t) => t?.type === 'range' && !!t.dataset?.set;
-document.addEventListener('pointerdown', (e) => { if (isRange(e.target)) pull = { t: e.target, v0: e.target.value, at: ui.day.t, before: J(D) }; }, true);
+document.addEventListener('pointerdown', (e) => { if (isRange(e.target)) pull = { t: e.target, v0: e.target.value, at: ui.day.t, before: J(D), ghost: e.timeStamp - tap.t < 450 && tap.id !== e.target.id && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 14 }; }, true); // ghost：剛換頁，手指還在原地連點的那一下
 document.addEventListener('input', (e) => {
-  const t = e.target, who = t.dataset?.pal; if (who) { typed = performance.now(); if (!e.isComposing && fits(t.value) !== t.value) t.value = fits(t.value); days.pals[who] = nick(t.value, who); keepDays(); scene?.call(days.pals); return mark24(); } if (!isRange(t)) return; const path = t.dataset.set;
+  const t = e.target, who = t.dataset?.pal; if (who) { typed = performance.now(); if (!e.isComposing && fits(t.value) !== t.value) t.value = fits(t.value); days.pals[who] = nick(t.value, who); keepDays(); scene?.call(days.pals); return mark24(); } if (!isRange(t)) return; if (pull?.ghost && pull.t === t) { t.value = pull.v0; return; } const path = t.dataset.set;
   if (path === 'ui.hour') { ui.day.t = ui.today.when(+t.value); if (ui.day.over && !pull) { ui.day.over = null; draw(); } settleUntil = performance.now() + 1300; run(); return; }
   pull ??= { t, before: J(D) }; setPath(path, +t.value); refresh(); scene?.update(sceneState());
 });
@@ -301,15 +311,15 @@ async function load3D() {
   catch (e) { scene = null; console.warn('3D 沒有載入', e); viewEl.classList.add('flat'); $('waitmsg').textContent = '這台裝置現在畫不出 3D，其他地方照常能玩'; }
 }
 
-$('edit').innerHTML = `<div class="tray" id="tray" role="group" aria-label="換色" hidden></div><div class="bar"><span class="who"></span><button id="e-dye" data-do="tray" aria-expanded="false" aria-controls="tray">換色</button><span class="mv" role="group" aria-label="一次移 10 公分">${[['left', '←', '左'], ['up', '↑', '上'], ['down', '↓', '下'], ['right', '→', '右']].map(([v, t, n]) => `<button id="e-${v}" data-do="nudge" data-v="${v}" aria-label="往${n}移">${t}</button>`).join('')}</span><button id="e-rot" data-do="rot">轉向</button><button id="e-dup" data-do="dup">複製</button><button id="e-del" data-do="del">刪除</button><button id="e-ok" data-do="none">完成</button></div>`;
+$('edit').innerHTML = `<div class="tray" id="tray" role="group" aria-label="換色" hidden></div><div class="bar"><span class="who"></span><button id="e-dye" data-do="tray" aria-expanded="false" aria-controls="tray">換色</button><span class="mv" role="group" aria-label="一次移 10 公分">${[['left', '←', '左'], ['up', '↑', '上'], ['down', '↓', '下'], ['right', '→', '右']].map(([v, t, n]) => `<button id="e-${v}" data-do="nudge" data-v="${v}" aria-label="往${n}移">${t}</button>`).join('')}</span><button id="e-rot" data-do="rot">轉向</button><button id="e-dup" data-do="dup">複製</button><button id="e-del" data-do="del">刪除</button><button id="e-ok" data-do="none">完成</button><button id="e-call" data-do="call" hidden></button></div>`;
 function start(data) {
   D = cloud.open(data); const was = data?.D?.v === 2 ? data.ui : null; // 頁面更新的時候，停在原本那一站。舊版頁面的站名不一樣，就從頭看
-  if (was && toStation(was.at) != null) { ui.at = toStation(was.at); for (const k of Object.keys(ui.tab)) if (typeof was.tab?.[k] === 'string') ui.tab[k] = was.tab[k]; Object.assign(ui, { cut: was.cut !== false, night: was.night ?? null, hour: was.hour || 7.5 }); if (was.day) Object.assign(ui.day, { t: +was.day.t || 0, speed: [1, 2, 4].includes(was.day.speed) ? was.day.speed : 1, follow: was.day.follow !== false, playing: !!was.day.playing }); }
+  if (was && toStation(was.at) != null) { ui.at = toStation(was.at); for (const k of Object.keys(ui.tab)) if (typeof was.tab?.[k] === 'string') ui.tab[k] = was.tab[k]; Object.assign(ui, { cut: was.cut !== false, night: was.night ?? null, hour: was.hour || 7.5 }); if (was.day) Object.assign(ui.day, { t: +was.day.t || 0, speed: [1, 2, 4].includes(was.day.speed) ? was.day.speed : 1, follow: was.day.follow !== false, playing: !!was.day.playing, wish: typeof was.day.wish === 'string' ? was.day.wish : null }); }
   if (still()) { ui.day.follow = false; ui.day.playing = false; } if (ui.at === 'cost') quote.enter(); draw(); load3D(); cloud.connect();
   new MutationObserver(() => draw()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => draw());
   Promise.resolve(window.claude?.use?.('downloads')).then((d) => { files = d || null; $('t-shot').hidden = ui.nosave = !files; }, () => {});
 }
-const hot = window.claude?.hot; hot?.snapshot?.(() => ({ D: settledD(), ui: { at: ui.at, tab: ui.tab, cut: ui.cut, night: ui.night, hour: ui.hour, day: { t: ui.day.t, speed: ui.day.speed, follow: ui.day.follow, playing: ui.day.playing } }, ...cloud.keep() })); if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
+const hot = window.claude?.hot; hot?.snapshot?.(() => ({ D: settledD(), ui: { at: ui.at, tab: ui.tab, cut: ui.cut, night: ui.night, hour: ui.hour, day: { t: ui.day.t, speed: ui.day.speed, follow: ui.day.follow, playing: ui.day.playing, wish: ui.day.wish } }, ...cloud.keep() })); if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
 
 // 字型晚一點載入：字型網站連不上時，頁面照樣先出來
 const font = document.createElement('link'); font.rel = 'stylesheet'; font.href = 'https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@500..900&display=swap'; document.head.append(font);

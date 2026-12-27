@@ -180,6 +180,6 @@ export const SHAPES = {
 const geo = new Map(), KEEP = 260; // KEEP：最多留幾份。一直試顏色的時候，最久沒用到的先丟掉
 export function build(type, S, i = {}) { // 同款同風格同顏色只算一次
   const key = `${type}|${S.id}|${i.c || ''}|${i.c2 || ''}|${S.sky ? 1 : ''}`;
-  if (!geo.has(key)) { const T = i.c || i.c2 ? dye({ ...i, t: type }, S) : S, p = new Pen(T); SHAPES[type](p, T); const g = p.done(); g.children.forEach((m) => { m.geometry.userData.cached = true; }); geo.set(key, g); if (geo.size > KEEP) { const [old, o] = geo.entries().next().value; geo.delete(old); for (const m of o.children) m.geometry.dispose(); } }
+  if (!geo.has(key)) { const T = i.c || i.c2 ? dye({ ...i, t: type }, S) : S, p = new Pen(T); SHAPES[type](p, T); const g = p.done(); g.traverse((m) => { if (m.geometry) m.geometry.userData.cached = true; }); geo.set(key, g); if (geo.size > KEEP) { const [old, o] = geo.entries().next().value; geo.delete(old); o.traverse((m) => m.geometry?.dispose()); } }
   const g = geo.get(key); geo.delete(key); geo.set(key, g); return g.clone();
 }

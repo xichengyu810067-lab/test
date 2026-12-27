@@ -2,7 +2,8 @@
 import { poolBox } from './plan.js';
 import { spin } from './nav.js';
 import { lay } from './rooms.js';
-import { WARM, pick, floor, door, out, tables, boiler } from './bits.js';
+import { WARM, pick, floor, door, out, tables, boiler, skyed } from './bits.js';
+import { romp, spark } from './garden.js';
 
 export const PALS = [ // 名字可以改，只是預設。台詞前面的「0>」「1>」「2>」就是照這個順序
   { name: '阿飽', job: '愛吃的', tag: '#ffd765', shirt: '#f4b92e', robe: '#f6cd68', hair: '#5a3a24', skin: '#dfa580', cut: 'curl', poke: ['有吃的嗎？', '我不餓，嘴巴餓。', '冰箱在幾樓？', '這個可以吃嗎？'] },
@@ -10,9 +11,13 @@ export const PALS = [ // 名字可以改，只是預設。台詞前面的「0>�
   { name: '拍拍', job: '愛拍的', tag: '#d9c4f8', shirt: '#9b6bdf', robe: '#c5a8f0', hair: '#c9854a', skin: '#c98d66', cut: 'bob', poke: ['笑一個。', '你剛剛閉眼了。', '這張不能發。', '別動，光很好。'] },
 ];
 const on = (at, pose, o = {}) => ({ at, pose, ...o }), P = (f, s, r = 0) => ({ f, s, y: 0, h: 0, r }), W = -Math.PI / 2; // P：站在某個點；W：面向鏡頭那一側
-const street = (d) => { const X = d.fr.f + 0.9, z = -d.C.lot.front - 1; return { X, turn: [X + 0.5, z], far: [d.fr.w + 16, z], spots: [[X - 0.7, -2.2], [X - 0.95, -0.62], [X - 0.2, -2.95]] }; }; // 他們從路的那一頭走過來
+const street = (d) => { // 他們從路的那一頭走過來。站的地方要在院子裡，前院窄或那裡擺了東西，就在門口附近另外找
+  const X = d.fr.f + 0.9, F = d.C.lot.front, z = -F - 1, nav = d.nav('yard'), spots = [[X - 0.7, -2.2], [X - 0.95, -0.62], [X - 0.2, -2.95]].map((p) => (p[1] > 0.4 - F && nav.cost(...p) < 45 ? p : null)), door = [[X, -1.3], [X + 0.42, -1.2]];
+  spots.forEach((p, k) => { if (!p) spots[k] = d.ring('yard', door[0], 1, { near: 0.65, far: 3, taken: [...door, ...spots.filter(Boolean)] })[0].s; }); return { X, turn: [X + 0.5, z], far: [d.fr.w + 16, z], spots };
+};
 const TOP = { dining: 0.76, longtable: 0.76, island: 0.93, meet: 0.76, outdining: 0.76, tatami: 0.47, teatable: 0.76 }; // 可以圍著吃飯的桌子，桌面多高
 function hall(d, f, i) { // 這一層哪一塊適合跳舞：有螢幕就在螢幕那一間，沒有就挑最大間的
+  if (f === 'yard') return Object.assign(d.wide(f, i && spin(i, 0, 1.6)), { u: f, n: '院子' }); // 搬到院子唱，就在它前面
   const { L } = lay(f, d.fr), r = (i && L.find((q) => i.z >= q.a && i.z <= q.b)) || L.filter((q) => !['server', 'power', 'garage', 'bath'].includes(q.u)).sort((a, b) => b.b - b.a - a.b + a.a)[0] || L[0], [x0, z0, x1, z1] = r.main, x = Math.min(0.75, (x1 - x0) / 2), z = Math.min(0.75, (z1 - z0) / 2); return Object.assign([x0 + x, z0 + z, x1 - x, z1 - z], { u: r.u, n: r.n });
 }
 
@@ -24,14 +29,14 @@ export function* before(d) {
 }
 
 // ---------- 朋友來了 ----------
-function arrive(d, h) {
-  const { X, turn, far, spots } = street(d), host = [X, -1.3], back = [out(d), door(d).s], come = (k, late, pose, o) => ({ ...on(P('garage', spots[k], d.face(spots[k], host)), pose, o), enter: [far, turn], back, late }), up = d.first('fridge');
-  return { id: 'arrive', h, m: 15, name: '朋友到了', at: door(d), via: [host], pose: 'wave', beats: [[0.45, { pose: 'stand' }]], secs: 7.4, gain: 4, going: '♪ 叮咚，叮咚叮咚', say: pick(d, ['說好兩點。', '2>現在三點。很準時。', '0>珍奶排了一小時。'], ['1>打擾了！', '0>冰箱在幾樓？', up ? `在${floor(d, up.f)}。` : '沒有冰箱。', up ? (up.f === 'garage' ? '0>那我先冰。' : '0>有電梯，沒問題。') : '0>我們先走了。'], ['2>你家太高，拍不進去。', '0>珍奶帶四杯，剩三杯。', '有一杯在路上走丟了。']),
+function arrive(d, h, yard) { // yard：等一下直接在院子玩，先不進屋
+  const { X, turn, far, spots } = street(d), host = [X, -1.3], back = yard ? null : [out(d), door(d).s], come = (k, late, pose, o) => ({ ...on(P('garage', spots[k], d.face(spots[k], host)), pose, o), enter: [far, turn], back, late, yard }), up = d.first('fridge');
+  return { id: 'arrive', h, m: 15, name: '朋友到了', at: door(d), via: [host], yard, pose: 'wave', beats: [[0.45, { pose: 'stand' }]], secs: 7.4, gain: 4, going: '♪ 叮咚，叮咚叮咚', say: pick(d, ['說好兩點。', '2>現在三點。很準時。', '0>珍奶排了一小時。'], ['1>打擾了！', '0>冰箱在幾樓？', up ? `在${floor(d, up.f)}。` : '沒有冰箱。', up ? (up.f === 'garage' ? '0>那我先冰。' : '0>有電梯，沒問題。') : '0>我們先走了。'], ['2>你家太高，拍不進去。', '0>珍奶帶四杯，剩三杯。', '有一杯在路上走丟了。']),
     pals: [come(0, 1.5, 'carry', { prop: 'box', bring: 'box' }), come(1, 0.3, 'wave', { beats: [[0.4, { pose: 'stand' }]] }), come(2, 0.8, 'snap', { prop: 'phone', beats: [[0.55, { pose: 'stand', prop: null }]] })] };
 }
-function tour(d, h) { // 參觀機房。順便認識貓
+function tour(d, h, m = 30) { // 參觀機房。順便認識貓
   const a = d.spot('rack'); if (!a) return null; const { f, s: c, i } = a, look = [i.x, i.z], bz = lay(f, d.fr).L.find((r) => r.u === 'server')?.a ?? c[1] + 1.2, glass = [Math.min(c[0] + 0.7, d.fr.f - 1.7), bz - 0.55], ok = d.nav(f).cost(...glass) <= 3, near = d.ring(f, c, ok ? 2 : 3, { look, near: 0.6, far: 2.1 }), n = d.all('rack').length;
-  return { id: 'rounds', h, m: 30, name: '參觀機房', at: a, pose: 'look', secs: 7.2, gain: -5, fx: 'pulse', going: (k) => (k < 0.42 ? '' : k < 0.72 ? '電梯限乘四人。' : '剛剛好。'), say: d.cat === 1 ? ['2>上面有一隻貓耶。', '我沒有養貓。', '0>牠看起來不同意。'] : d.cat ? pick(d, ['這是我的伺服器。', '2>有貓！', '來看機房的，都在看貓。'], ['1>這顆按下去會怎樣？', '不要按。', '2>貓按下去了。'], ['0>這台可以打電動嗎？', '可以，但它只想算數學。', '2>貓也在算嗎？']) : pick(d, ['0>這台可以打電動嗎？', '可以，但它只想算數學。', '2>燈好漂亮，我拍一張。'], [`這裡有${n > 1 ? `${n} 櫃` : '一台'}。`, '0>裡面可以冰飲料嗎？', '它是熱的。'], ['1>這顆按下去會怎樣？', '不要按。', '1>我只是問問。']),
+  return { id: 'rounds', h, m, name: '參觀機房', at: a, pose: 'look', secs: 7.2, gain: -5, fx: 'pulse', going: (k) => (k < 0.42 ? '' : k < 0.72 ? '電梯限乘四人。' : '剛剛好。'), say: d.cat === 1 ? ['2>上面有一隻貓耶。', '我沒有養貓。', '0>牠看起來不同意。'] : d.cat ? pick(d, ['這是我的伺服器。', '2>有貓！', '來看機房的，都在看貓。'], ['1>這顆按下去會怎樣？', '不要按。', '2>貓按下去了。'], ['0>這台可以打電動嗎？', '可以，但它只想算數學。', '2>貓也在算嗎？']) : pick(d, ['0>這台可以打電動嗎？', '可以，但它只想算數學。', '2>燈好漂亮，我拍一張。'], [`這裡有${n > 1 ? `${n} 櫃` : '一台'}。`, '0>裡面可以冰飲料嗎？', '它是熱的。'], ['1>這顆按下去會怎樣？', '不要按。', '1>我只是問問。']),
     pals: [on(near[0], 'look'), on(near[1], 'point', { beats: [[0.5, { pose: 'look' }]] }), on(ok ? P(f, glass, 0) : near[2], 'snap', { prop: 'phone' })] };
 }
 const FUN = { // 一起玩的大玩具。at：四個人各站哪裡 [x, z, 面向]，屋主是第一個；do：各自在做什麼
@@ -50,10 +55,10 @@ const FUN = { // 一起玩的大玩具。at：四個人各站哪裡 [x, z, 面�
 };
 function play(d, t, e) { // 位子被牆或家具擋到，就改站在旁邊圍一圈
   const g = FUN[t], a = d.spot(t), { f, i } = a, nav = d.nav(f), D = Math.PI / 180, S = d.seats(f, t).slice(0, 4), sit = S.length > 3; let list = sit ? S : g.at ? g.at.map(([x, z, r]) => { const s = spin(i, x, z); return nav.cost(...s) <= 3 ? { ...P(f, s, (i.r + r) * D), i } : null; }) : [a, null, null, null]; const taken = list.filter(Boolean).map((p) => p.s), more = d.ring(f, taken[0] || a.s, 4 - taken.length, { look: [i.x, i.z], near: 0.75, far: 2.2, taken: taken.length ? taken : [[i.x, i.z]] });
-  list = list.map((p) => p || more.shift()); if (g.first) list = [{ ...list[1], i }, list[0], list[2], list[3]]; const who = list.map((s, k) => { const [pose, o = {}] = g.do[k]; return on(s, pose, o); }); d.game = t; return { ...e, name: g.name, ...who[0], say: pick(d, ...g.say), pals: who.slice(1) };
+  list = list.map((p) => p || more.shift()); if (g.first) list = [{ ...list[1], i }, list[0], list[2], list[3]]; const who = list.map((s, k) => { const [pose, o = {}] = g.do[k]; return on(s, pose, o); }); d.game = t; return { ...e, name: g.name, ...who[0], say: pick(d, ...g.say).map((x) => skyed(f, x)), pals: who.slice(1) };
 }
-function game(d, h) { // 有機台打機台，有鋼琴點歌，有大螢幕接手把，都沒有就看牆。大玩具每次輪著玩
-  const e = { id: 'game', h, m: 40, gain: -5, secs: 7.4 }, a = d.spot('arcade'), b = d.spot('piano'), big = d.first('cinema', 'tv'), fun = Object.keys(FUN).filter((t) => d.all(t).length), turn = d.n % (fun.length + (a || b || big ? 1 : 0) || 1); if (fun[turn]) return play(d, fun[turn], e);
+function game(d, h, m = 40) { // 有機台打機台，有鋼琴點歌，有大螢幕接手把，都沒有就看牆。大玩具每次輪著玩
+  const e = { id: 'game', h, m, gain: -5, secs: 7.4 }, a = d.spot('arcade'), b = d.spot('piano'), big = d.first('cinema', 'tv'), fun = Object.keys(FUN).filter((t) => d.all(t).length), turn = d.n % (fun.length + (a || b || big ? 1 : 0) || 1); if (fun[turn]) return play(d, fun[turn], e);
   if (a) { const [x, y, z] = d.ring(a.f, a.s, 3, { look: [a.i.x, a.i.z], near: 0.75 }); d.beaten = true; return { ...e, name: '電玩大賽', at: { ...x, i: a.i }, pose: 'look', beats: [[0.4, { pose: 'gasp' }]], say: pick(d, ['最高分是我，因為只有我在玩。', '0>現在不是了。', '0>我只用一隻手。'], ['四個人，一台機台。', '0>猜拳，屋主排最後。', '0>咦，破紀錄了。'], ['0>最高分這個人是誰？', '我。', '0>現在是我。']), pals: [on(a, 'onehand', { prop: 'snack', beats: [[0.72, { pose: 'cheer', prop: null }]] }), on(y, 'clap', { beats: [[0.36, { pose: 'cheer' }]] }), on(z, 'snap', { prop: 'phone' })] }; }
   if (b) { const [x, y, z] = d.ring(b.f, b.s, 3, { look: b.p, near: 0.75 }); return { ...e, name: '點歌時間', at: b, pose: 'piano', say: pick(d, ['可以點歌。', '1>隨便。', '那我彈會的那一首。'], ['1>這首我會！', '我只會這首。', '2>剛好。']), pals: [on(x, 'munch', { prop: 'snack' }), on(y, 'groove', { beats: [[0.4, { pose: 'dance' }]] }), on(z, 'snap', { prop: 'phone' })] }; }
   if (big) { const S = sit4(d, big.f, ['recliner', 'sofa', 'cornersofa', 'sofabed', 'armchair', 'beanbag'], big.i); return { ...e, name: '電玩大賽', at: S[0], pose: S[0].pose || 'pad', prop: 'pad', say: pick(d, ['四支手把，一支會自己往左走。', '0>那支給屋主。', '我剛剛是自己走下去的。'], ['1>我第一次玩。', '1>咦，我贏了？', '最怕這種人。']), pals: [on(S[1], 'pad', { prop: 'pad' }), on(S[2], 'pad', { prop: 'pad' }), on(S[3], 'pad', { prop: 'pad' })] }; }
@@ -76,7 +81,7 @@ function photo(d, h) { // 夕陽下的大合照，四個人都看鏡頭。照現
 }
 function feast(d, h) { // 晚餐：烤肉、火鍋，都沒有就叫披薩
   const g = d.first('bbq'), k = d.first('kitchen', 'minikitchen'), T = k && ['dining', 'longtable', 'island', 'meet', 'outdining', 'tatami', 'teatable'].map((t) => d.all(t)[0] && { t, f: d.spot(t).f }).find(Boolean), way = pick(d, ...[g && 'grill', T && 'pot'].filter(Boolean)), e = { id: 'dinner', h, m: 75, gain: -4, secs: 7.6 };
-  if (way === 'grill') { const R = d.ring(g.f, g.s, 3, { look: [g.i.x, g.i.z], near: 0.7, far: 2.3 }); d.grill = true; d.ate = g.f; const talk = pick(d, ['0>這片好了嗎？', '還沒。', '0>好，我吃掉了。'], ['剩最後一片。', '1>你吃。', '2>你吃。', '0>好。'], ['烤的人負責烤。', '0>吃的人負責吃。', '很公平。']); return { ...e, name: '屋頂烤肉', at: g, pose: 'cook', prop: 'tongs', beats: talk.map((x, i) => [i / talk.length + 0.01, /^\d>/.test(x) ? {} : { r: W, pose: 'stand' }]), keep: { smoke: spin(g.i, -0.3, 0) }, say: talk, pals: [on(R[0], 'munch', { prop: 'fork' }), on(R[1], 'drink', { prop: 'tea' }), on(R[2], 'snap', { prop: 'phone', beats: [[0.45, { pose: 'munch', prop: 'fork' }]] })] }; }
+  if (way === 'grill') { const R = d.ring(g.f, g.s, 3, { look: [g.i.x, g.i.z], near: 0.7, far: 2.3 }); d.grill = true; d.ate = g.f; const talk = pick(d, ['0>這片好了嗎？', '還沒。', '0>好，我吃掉了。'], ['剩最後一片。', '1>你吃。', '2>你吃。', '0>好。'], ['烤的人負責烤。', '0>吃的人負責吃。', '很公平。']); return { ...e, name: g.f === 'yard' ? '院子烤肉' : g.f === 'pool' ? '屋頂烤肉' : '烤肉', at: g, pose: 'cook', prop: 'tongs', beats: talk.map((x, i) => [i / talk.length + 0.01, /^\d>/.test(x) ? {} : { r: W, pose: 'stand' }]), keep: { smoke: spin(g.i, -0.3, 0) }, say: talk, pals: [on(R[0], 'munch', { prop: 'fork' }), on(R[1], 'drink', { prop: 'tea' }), on(R[2], 'snap', { prop: 'phone', beats: [[0.45, { pose: 'munch', prop: 'fork' }]] })] }; }
   if (way === 'pot') { const S = d.seats(T.f, T.t), c = [S[0].i.x, S[0].i.z], more = d.ring(T.f, S[0].s, Math.max(0, 4 - S.length), { look: c, near: 0.8, taken: S.map((s) => s.s) }), all = [...S, ...more], how = (s) => (s.p ? 'eat' : 'munch'); d.ate = T.f; d.soup = true; return { ...e, name: '圍爐吃火鍋', at: all[0], pose: 'eat', prop: 'fork', keep: { pot: [...c, TOP[T.t]] }, say: pick(d, ['1>誰放香菜？', '0>我。', '1>你去坐那邊。'], ['火鍋只有一條規則。', '0>先撈先贏。', '我撈到湯匙。'], ['0>我的肉呢？', '鍋子裡沒有「我的」。', '1>剛剛那是你的？']), pals: [1, 2, 3].map((n, j) => on(all[n], how(all[n]), { prop: 'fork', ...(j === 2 ? { beats: [[0.3, { prop: 'phone', pose: all[n].p ? 'film' : 'snap' }], [0.6, {}]] } : {}) })) }; }
   const f = d.near(...tables)?.f || d.hub(), S = sit4(d, f, tables), T1 = d.things(f).find((i) => TOP[i.t]), o = S[0].i && spin(S[0].i, 0, 1.05), low = o && d.things(f).find((i) => i.t === 'coffee' && Math.hypot(i.x - o[0], i.z - o[1]) < 0.9), c = T1 ? [T1.x, T1.z, TOP[T1.t]] : low ? [low.x, low.z, 0.42] : o || d.clear(f); d.ate = f; return { ...e, name: '叫披薩', at: S[0], pose: 'eat', prop: 'fork', bring: 'box', keep: { pizza: c }, say: ['披薩八片，四個人。', '0>所以我三片。', '數學不是這樣算的。'], pals: [1, 2, 3].map((n) => on(S[n], 'eat', { prop: 'fork' })) };
 }
@@ -86,10 +91,10 @@ function sing(d, h) { // 唱歌跳舞：有大螢幕就在大螢幕前面，沒�
     pals: [on({ ...a, r: W }, 'munch', { prop: 'snack', beats: big && d.n % 3 === 2 ? [] : [[0.3, { pose: 'dance', prop: null }]] }), on(b, 'sing', { prop: 'mic' }), on({ ...x, r: W + 0.4 }, 'snap', { prop: 'phone', beats: [[0.35, { pose: 'dance', prop: null }], [0.75, { pose: 'cheer', prop: null }]] })] };
 }
 function bye(d, h) { // 送客。有沙發床的話，會有一個人沒走
-  const { X, turn, far, spots } = street(d), at = door(d), host = [X + 0.42, -1.2], k = d.all('sofabed').length && d.bed.t !== 'sofabed' ? d.n % 3 : -1; d.stay = k; const mate = (j) => ({ ...on({ ...at, r: d.face(spots[j], host) }, 'wave'), via: [[X - 0.05, -1.25], spots[j]], ...(j === k ? {} : { leave: j === 2 ? [turn, far] : [[X + 0.25, -2.5], turn, far], off: 0.5 + j * 0.05 }) });
-  return { id: 'bye', h, m: 15, name: '送客', at, via: [host], pose: 'wave', secs: 7, gain: 2, say: [...pick(d, ['1>下次換我家。', '你每次都這樣說。'], ['2>照片等等傳群組。', '上次的還沒傳。'], [d.first('fridge') ? '0>冰箱我幫你清空了。' : '0>下次我帶一台冰箱來。', '謝謝，真的不用。']), '到家說一聲。'], pals: [0, 1, 2].map(mate) };
+  const { X, turn, far, spots } = street(d), at = door(d), host = [X + 0.42, -1.2], k = d.all('sofabed').length && d.bed.t !== 'sofabed' ? d.n % 3 : -1, yard = d.me.f === 'yard'; d.stay = k; const mate = (j) => ({ ...(yard ? on(P('yard', spots[j], d.face(spots[j], host)), 'wave') : { ...on({ ...at, r: d.face(spots[j], host) }, 'wave'), via: [[X - 0.05, -1.25], spots[j]] }), ...(j === k ? {} : { leave: j === 2 ? [turn, far] : [[X + 0.25, -2.5], turn, far], off: 0.5 + j * 0.05 }) });
+  return { id: 'bye', h, m: 15, name: '送客', ...(yard ? { at: P('yard', host, Math.PI) } : { at, via: [host] }), pose: 'wave', secs: 7, gain: 2, say: [...pick(d, ['1>下次換我家。', '你每次都這樣說。'], ['2>照片等等傳群組。', '上次的還沒傳。'], [d.first('fridge') ? '0>冰箱我幫你清空了。' : '0>下次我帶一台冰箱來。', '謝謝，真的不用。']), '到家說一聲。'], pals: [0, 1, 2].map(mate) };
 }
-export function* party(d) { d.cups = 11 + ((d.n * 5) % 9); yield arrive(d, 15); yield tour(d, 15.3); yield game(d, 15.95); yield dip(d, 16.7); yield photo(d, 17.4); yield feast(d, 18.3); yield sing(d, 20); yield bye(d, 22.2); }
+export function* party(d) { d.cups = 11 + ((d.n * 5) % 9); const fun = romp(d, 15.35); yield arrive(d, 15, !!fun); if (fun) yield fun; yield fun ? tour(d, 15.85, 24) : tour(d, 15.3); yield fun ? game(d, 16.3, 24) : game(d, 15.95); yield dip(d, 16.75); yield photo(d, 17.4); yield feast(d, 18.3); yield sing(d, 20); yield spark(d, 21.9); yield bye(d, 22.2); }
 
 // ---------- 大家回家以後 ----------
 export function* after(d) {

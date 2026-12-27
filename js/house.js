@@ -8,7 +8,7 @@ import { groundView, fenceView, LAWN } from './yardview.js';
 import { Pipes, gearView } from './utilview.js';
 import { ITEMS } from './catalog.js';
 import { roomAt, spotsOf, lay } from './rooms.js';
-import { FH, SLAB, TANK, TOP, frame, hasCar, partitions, skin, finishes, poolBox, aloft, doorKey } from './plan.js';
+import { FH, SLAB, TANK, TOP, frame, hasCar, partitions, skin, finishes, poolBox, aloft, doorKey, sashes } from './plan.js';
 
 const CONC = '#c3c9c6', WALL_H = FH - SLAB, CUT = 1.15, LAP = 0.006, SHAFT = 1.9; // LAP：外牆各塊互相多疊一點，夜裡才不會從接縫漏光
 const PH = 2.75, LH = 4.65; // 屋頂的樓梯間和電梯塔高度。電梯停到屋頂，上方要留 4.5 m
@@ -117,6 +117,10 @@ function hang(g, S, { axis, at, open }, cut) {
     const m = p.done(), u = end === 'b' ? o.b - 0.03 : o.a + 0.03, back = end === 'b' ? -1 : 1, shut = axis === 'x' ? (back < 0 ? Math.PI : 0) : (-back * Math.PI) / 2; if (axis === 'x') m.position.set(u, 0, at); else m.position.set(at, 0, u);
     m.rotation.y = shut; m.userData.door = { key: doorKey(axis, at, o), shut, turn: ((axis === 'x' ? -1 : 1) * back * to * Math.PI) / 2 }; g.add(m);
   }
+  for (const o of open) if (o.slide) sashes(o).forEach((q, i) => { // 落地窗：一片一片，拉開的時候往隔壁那片後面推
+    const w = q.b - q.a, s = o.sill, H = (cut ? Math.min(o.head, cut) : o.head) - s - 0.01, p = new Pen(S), c = S.frame || '#22302f', m0 = 0.05; p.box(w - 0.02, H, 0.014, 0, s, 0, '#ffffff', { layer: 'pane' }); for (const k of [-1, 1]) p.box(m0, H, 0.036, (k * (w - m0)) / 2, s, 0, c); p.box(w, m0, 0.034, 0, s, 0, c); if (!cut) p.box(w, m0, 0.034, 0, s + H - m0, 0, c); p.box(0.02, 0.34, 0.07, (Math.sign(q.to) * -(w - 0.16)) / 2, 0.75, 0, '#d8d8d4', { layer: 'shiny' });
+    const m = p.done(), x = (q.a + q.b) / 2; m.position.set(x, 0, at + (i % 2 ? 0.022 : -0.022)); m.userData.door = { key: doorKey(axis, at, q), x, slide: q.to * 0.95 }; g.add(m);
+  });
   return g;
 }
 // 一面牆朝 n 的那一側：哪一段屬於哪一間，貼上那一間挑的顏色
@@ -165,7 +169,7 @@ function makeLevel(floor, fr, S, items, side, paint = {}) {
     L.side[k] = { full: mk(0), cut: mk(CUT) };
   }
   const parts = partitions(floor, fr), inner = (cut) => { const q = new Pen(S); for (const c of parts) wall(q, { h: c.low || WALL_H, ...c, color: base(c, [-1, 1]), cut }); const g = q.done(), H = look(null); for (const c of parts) hang(g, S, c, cut); return stick(g, [...parts.flatMap((c) => coats(c, [-1, 1], c.low || WALL_H, cut)), ...(H ? [['x', fr.stair + 0.068, -1, f + SHAFT, w, 0, cut || WALL_H, H]] : [])]); }; // 最後那一片是電梯旁邊、管道間的牆
-  L.inner = { full: inner(0), cut: inner(CUT) }; L.hinges = [L.inner, L.side.front].flatMap((g) => [...g.full.children, ...g.cut.children]).filter((m) => m.userData.door);
+  L.inner = { full: inner(0), cut: inner(CUT) }; L.hinges = [L.inner, L.side.front, L.side.back].flatMap((g) => [...g.full.children, ...g.cut.children]).filter((m) => m.userData.door);
   // 樓梯與電梯井
   p = new Pen(S); stairs(p, fr, S); shaft(p, fr, S, WALL_H + SLAB); L.core = p.done();
   p = new Pen(S); stairs(p, fr, S, CUT, floor !== 'garage'); shaft(p, fr, S, CUT); L.coreCut = p.done();
@@ -285,7 +289,7 @@ function makeSite(fr, S, { lot: lot0, area, yard: Y, items, out }) { // lot0 = {
   let p = new Pen(S); for (let i = 0; i < 6; i++) p.box(1.5, 0.01, 0.12, X0 + 1.6 + i * 3.2, y - 0.2, z0 - 5.5, '#eef2ef'); p.box(X1 - X0, 0.12, 0.15, (X0 + X1) / 2, y - 0.2, z0 - 2.05, '#e3e8e5');
   g.add(p.done());
   // 庭院：成屋後才出現
-  const yard = new THREE.Group(), loose = new THREE.Group(); loose.position.y = LAWN + 0.004; yard.add(fenceView(fr, S, Y), gearView(out, S), loose); g.add(yard); setYardLoose({ loose }, items.yard, S);
+  const yard = new THREE.Group(), loose = new THREE.Group(); loose.position.y = LAWN + 0.004; const fence = fenceView(fr, S, Y); yard.add(fence, gearView(out, S), loose); g.add(yard); setYardLoose({ loose }, items.yard, S);
   const lamps = [[fr.f + 0.9, 2.3, -1.3], [w / 2, 2.4, d + 1.2]].map(([a, b, c]) => { const l = new THREE.PointLight('#ffcf96', 0, 14, 1.6); l.position.set(a, b, c); l.visible = false; g.add(l); return l; }); // 只有晚上在設計院子的時候才亮
   const near = g.userData.near = new THREE.Group(), trees = new THREE.Group(); near.add(treeAt(X0 + 1.6, z0 - 1.1, 1.0, S, 0), treeAt(X0 + 2.0, z1 - 1.5, 1.5, S, 3)); trees.add(treeAt(X1 - 1.6, z0 - 1.1, 1.1, S, 2), treeAt(X1 - 1.8, z1 - 2, 1.4, S, 1), treeAt(X1 - 2.6, 5, 1.15, S, 0)); g.add(near, trees);
   // 量地的界樁與紅線
@@ -296,7 +300,7 @@ function makeSite(fr, S, { lot: lot0, area, yard: Y, items, out }) { // lot0 = {
   truck.add(p.done()); const arm = new THREE.Group(); p = new Pen(S); truck.add(arm);
   const boom = [[0, 1.6, -0.6], [0, 9, -2.6], [0, 17.5, 0.6], [0, 23.4, 4.6], [0, 21.4, 7.6]]; for (let i = 0; i < 4; i++) { const [, y1, a] = boom[i], [, y2, b] = boom[i + 1], dy = y2 - y1, dz = b - a; p.box(0.26 - i * 0.04, Math.hypot(dy, dz), 0.26 - i * 0.04, 0, (y1 + y2) / 2 - Math.hypot(dy, dz) / 2, (a + b) / 2, '#ff6a45', { rx: Math.atan2(dz, dy) }); } p.rod(0.06, 2.6, 0, 20.1, 7.6, '#2a3436'); arm.add(p.done()); truck.position.set(w * 0.42, y - 0.2, -7.8); dig.add(truck); g.add(dig);
   const far = area && scenery(area, S, { X0, X1, z0, z1 }); if (far) { near.visible = false; g.add(far); }
-  return { group: g, yard, loose, lamps, stake, dig, footing, truck, arm, far, aside: { right: [trees, far?.userData.sides.right], back: [far?.userData.sides.back] }, bounds: { x0, x1, z0, z1, X0, X1 } };
+  return { group: g, yard, loose, fences: fence.userData.sides, tall: Y.W.h, lamps, stake, dig, footing, truck, arm, far, aside: { right: [trees, far?.userData.sides.right], back: [far?.userData.sides.back] }, bounds: { x0, x1, z0, z1, X0, X1 } };
 }
 
 // ---------- 整棟 ----------
@@ -379,7 +383,7 @@ export class House {
     this.eye = dir; const h = Math.hypot(dir.x, dir.z) || 1, n = { front: -dir.z / h, back: dir.z / h, left: -dir.x / h, right: dir.x / h }; let changed = false;
     [...this.levels, this.roof].forEach((l, i) => {
       const solo = this.solo === i; const set = (o, v) => { if (o.visible !== v) { o.visible = v; changed = true; } };
-      for (const [k, s] of Object.entries(l.side)) { const hide = this.cut && n[k] > (this.peek === i ? 0.2 : 0.52); set(s.full, l.wallsOn && !hide && !(solo && i < 5)); set(s.cut, l.wallsOn && solo && i < 5); if (solo && i < 5) s.cut.scale.y = n[k] > 0.3 ? 0.22 : 1; }
+      for (const [k, s] of Object.entries(l.side)) { const hide = this.cut && n[k] > (this.peek === i && this.door !== k ? 0.2 : 0.52); set(s.full, l.wallsOn && !hide && !(solo && i < 5)); set(s.cut, l.wallsOn && solo && i < 5); if (solo && i < 5) s.cut.scale.y = n[k] > 0.3 ? 0.22 : 1; }
       const low = solo || (this.peek === i && this.cut); if (l.inner) { set(l.inner.full, l.wallsOn && !low); set(l.inner.cut, l.wallsOn && low); } if (l.ledge) set(l.ledge, l.deck.visible && !(this.cut && !solo && n.left > 0.52));
     });
     const stay = this.stage === 'land' || this.stage === 'live'; for (const [k, l] of Object.entries(this.site.aside)) for (const o of l) if (o) o.visible = stay || n[k] < 0.15; // 轉到旁邊那一帶的後面去看，大樓和車站就先讓開。選地點的時候要看的就是它，所以留著

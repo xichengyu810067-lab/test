@@ -88,6 +88,7 @@ export const aloft = (i, fr) => { const tank = kin(i.t) === 'tank'; if (i.t !== 
 export const partitions = (floor, fr) => lay(floor, fr).walls, finishes = (floor, fr) => lay(floor, fr).floors;
 export function skin(floor, fr, side = true) { const k = lay(floor, fr).skin; return { ...k, left: k.left.map((o) => ({ ...o, kind: side ? 'window' : 'block' })) }; }
 
-// 小人會走過去的門。swing：{end 門軸在哪一端, to 往哪一側開}；經過的時候會自己打開
+// 小人會走過去的門。swing：{end 門軸在哪一端, to 往哪一側開}；經過的時候會自己打開。slide：1F 後面的落地窗，拉開就是後院
 export const doorKey = (axis, at, o) => `${axis}${at}:${r2(o.a)}`;
-export const doorsOf = (floor, fr) => (floor === 'pool' ? [] : [...partitions(floor, fr), ...(floor === 'garage' ? [{ axis: 'x', at: -0.09, open: skin(floor, fr).front }] : [])].flatMap((w) => w.open.filter((o) => o.swing).map((o) => ({ key: doorKey(w.axis, w.at, o), axis: w.axis, at: w.at, a: o.a, b: o.b }))));
+export const sashes = (o) => { const n = Math.max(1, Math.round((o.b - o.a) / 1.3)), w = (o.b - o.a) / n; return Array.from({ length: n }, (_, i) => ({ a: o.a + i * w, b: o.a + (i + 1) * w, to: i < n - 1 ? w : -w })); }; // 落地窗分成幾片，每一片往隔壁那片後面推
+export const doorsOf = (floor, fr) => { if (floor === 'pool' || floor === 'yard') return []; const sk = skin(floor, fr), first = floor === 'garage', L = [...partitions(floor, fr).map((w) => [w, w.open.filter((o) => o.swing)]), ...(first ? [[{ axis: 'x', at: -0.09 }, sk.front.filter((o) => o.swing)], [{ axis: 'x', at: fr.d + 0.09 }, sk.back.filter((o) => o.slide).flatMap(sashes)]] : [])]; return L.flatMap(([w, l]) => l.map((o) => ({ key: doorKey(w.axis, w.at, o), axis: w.axis, at: w.at, a: o.a, b: o.b }))); };

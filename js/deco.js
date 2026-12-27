@@ -3,13 +3,14 @@ import * as THREE from 'three';
 import { Pen, stamp } from './kit.js';
 import { lay, roomAt } from './rooms.js';
 
-const TAU = Math.PI * 2, V = (...p) => new THREE.Vector3(...p), clamp = (v) => Math.min(1, Math.max(0, v)), rand = (n) => { const v = Math.sin(n * 91.7 + 7.3) * 43758.5453; return v - Math.floor(v); };
+const TAU = Math.PI * 2, V = (...p) => new THREE.Vector3(...p), clamp = (v) => Math.min(1, Math.max(0, v));
+export const rand = (n) => { const v = Math.sin(n * 91.7 + 7.3) * 43758.5453; return v - Math.floor(v); };
 const BULB = ['#ffd98a', '#ff8f6e', '#7ff0e2', '#ffb3df'], tex = {};
-function picture(k, draw) { if (tex[k]) return tex[k]; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); draw(g); const t = (tex[k] = stamp(g, 64)); t.colorSpace = THREE.SRGBColorSpace; return t; }
-const soft = () => picture('soft', (g) => { const r = g.createRadialGradient(32, 32, 1, 32, 32, 31); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
-const drop = () => picture('drop', (g) => { g.fillStyle = '#fff'; g.beginPath(); g.arc(32, 32, 26, 0, TAU); g.fill(); });
+export function picture(k, draw) { if (tex[k]) return tex[k]; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); draw(g); const t = (tex[k] = stamp(g, 64)); t.colorSpace = THREE.SRGBColorSpace; return t; }
+export const soft = () => picture('soft', (g) => { const r = g.createRadialGradient(32, 32, 1, 32, 32, 31); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
+export const drop = () => picture('drop', (g) => { g.fillStyle = '#fff'; g.beginPath(); g.arc(32, 32, 26, 0, TAU); g.fill(); });
 const note = () => picture('note', (g) => { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(23, 49, 11, 8.5, -0.35, 0, TAU); g.fill(); g.fillRect(30, 9, 5, 40); g.beginPath(); g.moveTo(34, 9); g.quadraticCurveTo(52, 17, 48, 35); g.quadraticCurveTo(47, 24, 34, 22); g.fill(); });
-const calm = (g) => { g.traverse((m) => { m.castShadow = false; }); return g; };
+export const calm = (g) => { g.traverse((m) => { m.castShadow = false; }); return g; };
 
 // 鏡球打在地上的光點：一圈一圈往兩邊轉
 const DOTS = {
@@ -25,7 +26,7 @@ float m=smoothstep(s,s*.45,length(vec2(q*6.2832*R/n,r-R)));gl_FragColor=vec4(ton
 export class Deco {
   constructor(house, day) {
     this.house = house; this.day = day; this.root = new THREE.Group(); const e = (id) => day.events.find((x) => x.id === id), S = house.S; this.e = { deco: e('deco'), swim: e('swim'), photo: e('photo'), dinner: e('dinner'), sing: e('sing'), clean: e('clean') };
-    const at = (f) => { const g = new THREE.Group(); g.userData.lv = day.lv(f); this.root.add(g); return g; }; this.roof = at('pool'); this.hall = at(this.e.sing.f); this.table = at(this.e.dinner.f); this.lanterns(); this.disco(S); this.meal(S); this.mess(); if (day.dip === 'pool') this.pool(S); this.puffs();
+    const at = (f) => { const g = new THREE.Group(); g.userData.lv = day.tier(f); this.root.add(g); return g; }; this.roof = at('pool'); this.hall = at(this.e.sing.f); this.table = at(this.e.dinner.f); this.lanterns(); this.disco(S); this.meal(S); this.mess(); if (day.dip === 'pool') this.pool(S); this.puffs();
   }
   // 燈串：從前面兩個角落往後面拉成扇形，中間不立桿子，才不會擋到人。後面掛在樓梯間和電梯塔上，搆不到的地方也立桿子
   lanterns() {
@@ -36,7 +37,10 @@ export class Deco {
   }
   disco(S) {
     const [x, z] = this.e.sing.floor, { fr } = this.house, g = (this.ball = new THREE.Group()), p = new Pen(S); p.cyl(0.008, 0.008, 0.62, 0, 0.2, 0, '#3c4948', { seg: 6 }); g.add(calm(p.done())); this.mirror = new THREE.Mesh(new THREE.IcosahedronGeometry(0.21, 4), new THREE.MeshStandardMaterial({ color: '#f4fbfb', metalness: 0.92, roughness: 0.16, flatShading: true })); g.add(this.mirror); g.position.set(x, 2.32, z);
-    const f = this.e.sing.f, lo = fr.plans[f] && lay(f, fr), r = lo && roomAt(lo, x, z), near = r && lo.L.filter((q) => q.sp === r.sp), [x0, z0, x1, z1] = !near?.length ? [0, 0, fr.f, fr.d] : r.shut ? r.main : [0, near[0].a, fr.f, near[near.length - 1].b]; // 光點只灑在這一間裡
+    const f = this.e.sing.f, nav = this.day.nav(f), [bx0, bz0, bx1, bz1] = this.day.lot; if (f === 'yard' || f === 'pool') { // 外面沒有天花板：立一根桿子吊著，離跳舞的人遠一點
+      const all = [this.day.at((this.e.sing.t + this.e.sing.t1) / 2)].flatMap((s) => [s, ...s.pals]).filter(Boolean), [a, b] = [[0.95, 0], [0, 0.95], [0, -0.95], [0.7, 0.7], [0.7, -0.7], [-0.95, 0]].filter(([u, w]) => nav.open([x + u, z + w])).map((v) => [v, Math.min(1, ...all.map((s) => Math.hypot(s.x - x - v[0], s.z - z - v[1])))]).sort((m, n) => n[1] - m[1])[0]?.[0] || [0.95, 0], o = new Pen(S); o.cyl(0.022, 0.03, 3.16, a, -2.32, b, '#3c4948', { seg: 8 }); o.box(Math.hypot(a, b) + 0.03, 0.03, 0.03, a / 2, 0.81, b / 2, '#3c4948', { ry: -Math.atan2(b, a) }); g.add(calm(o.done()));
+    }
+    const lo = fr.plans[f] && lay(f, fr), r = lo && roomAt(lo, x, z), near = r && lo.L.filter((q) => q.sp === r.sp), [x0, z0, x1, z1] = f === 'yard' ? [Math.max(bx0, x - 2.4), Math.max(bz0, z > fr.d ? fr.d + 0.1 : -99, z - 2.4), Math.min(bx1, x < 0 ? -0.1 : 99, x + 2.4), Math.min(bz1, z < 0 ? -0.1 : 99, z + 2.4)] : !near?.length ? [0, 0, fr.f, fr.d] : r.shut ? r.main : [0, near[0].a, fr.f, near[near.length - 1].b]; // 光點只灑在這一間裡
     const geo = new THREE.PlaneGeometry(x1 - x0 - 0.1, z1 - z0 - 0.1).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2); this.dots = new THREE.Mesh(geo, new THREE.ShaderMaterial({ ...DOTS, uniforms: { t: { value: 0 }, k: { value: 0 }, c: { value: new THREE.Vector2(x, z) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); this.dots.position.y = 0.035; this.dots.renderOrder = 1; this.hall.add(g, this.dots);
     this.notes = Array.from({ length: 5 }, (_, i) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: note(), color: BULB[i % 4], transparent: true, depthWrite: false, toneMapped: false })); this.hall.add(s); return s; });
   }
