@@ -2,9 +2,9 @@
 import { USES, WALLS, MAX, MIN, needs, least, classicPlan, blankPlan, isBlank, cleanPlan, snapCut, lay, roomAt, garageEnd, usesFor, softer, spotsOf } from './rooms.js';
 import { frame, frameOf, footprint, DEFAULT_ORDER } from './plan.js';
 import { ITEMS } from './catalog.js';
-import { furnish, furnishAll, lacks, INROW } from './arrange.js';
+import { furnish, furnishAll, lacks, needOf, INROW } from './arrange.js';
 import { plain, wear, cleanPaint } from './paint.js';
-import { blocks } from './fit.js';
+import { blocks, issues } from './fit.js';
 
 const r2 = (n) => Math.round(n * 100) / 100, J = JSON.stringify, over = (a, b, g) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > g && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > g, within = (a, b) => a[0] >= b[0] - 0.03 && a[1] >= b[1] - 0.03 && a[2] <= b[2] + 0.03 && a[3] <= b[3] + 0.03;
 const copy = (p) => ({ L: p.L.map((r) => ({ ...r })), N: { ...p.N }, R: p.R.map((r) => ({ ...r })) });
@@ -18,32 +18,45 @@ const newId = (plan) => { const used = new Set([...plan.L, ...plan.R].map((r) =>
 // 每件家具算哪一間的：站在走道上的算旁邊那間
 export const home = (lo, i) => roomAt(lo, i.x, i.z) || lo.L.find((r) => i.z <= r.b) || lo.L[lo.L.length - 1];
 // 把自己擺過的家具放進新的房間：原地放得下就不動（隔壁沒有牆的話，伸過去一點沒關係），不行就找同一間裡最近的空位，真的塞不下才收起來
-function settle(floor, fr, out, mine, top) {
+function settle(floor, fr, out, mine, top, alt) { // alt(i, room, gone)：這件塞不下的時候，可以改放哪幾件小一點的
   const bl = blocks(floor, fr, { kind: 'none' }, top), gone = []; const area = (i) => ITEMS[i.t].s[0] * ITEMS[i.t].s[1];
-  for (const [i, room] of [...mine].sort((p, q) => area(q[0]) - area(p[0]))) {
+  const place = (i, room) => {
     const flat = ITEMS[i.t].flat, free = (j, near) => { const a = footprint(j); return (near ? room.box : [[0, 0, fr.w, fr.d]]).some((b) => within(a, b)) && !bl.some(([q, , soft]) => !(flat && soft) && over(a, q, flat ? 0.06 : 0.025)) && (flat || !out.some((k) => !ITEMS[k.t].flat && over(a, footprint(k), 0.025))); };
-    if (free(i)) { out.push(i); continue; } let best = null; const [x0, x1] = [Math.min(...room.box.map((b) => b[0])), Math.max(...room.box.map((b) => b[2]))];
+    if (free(i)) return i; let best = null; const [x0, x1] = [Math.min(...room.box.map((b) => b[0])), Math.max(...room.box.map((b) => b[2]))];
     for (const turn of [0, 90, 270, 180]) for (let z = room.a + 0.1; z < room.b; z += 0.1) for (let x = x0 + 0.1; x < x1; x += 0.1) { const k = Math.hypot(x - i.x, z - i.z) + (turn ? 0.6 : 0); if (best && k >= best.k) continue; const j = { ...i, x: r2(x), z: r2(z), r: (i.r + turn) % 360 }; if (free(j, 1)) best = { k, j }; }
-    if (best) out.push(best.j); else gone.push(i.t);
-  } return gone;
+    return best && best.j;
+  };
+  for (const [i, room] of [...mine].sort((p, q) => area(q[0]) - area(p[0]))) { const j = place(i, room); if (j) { out.push(j); continue; } gone.push(i); for (const k of alt?.(i, room, gone) || []) { const q = place(k, room); if (q) { out.push(q); break; } } } return gone;
 }
 // 一整份清單放進新的隔間：每件各歸各的房間
-export function settleAll(floor, fr, items, top) { const lo = lay(floor, fr), out = [], gone = settle(floor, fr, out, items.map((i) => [i, home(lo, i)]), top), order = new Map(items.map((i, k) => [i.id, k])); return { items: out.sort((a, b) => order.get(a.id) - order.get(b.id)), gone }; }
+export function settleAll(floor, fr, items, top) { const lo = lay(floor, fr), out = [], gone = settle(floor, fr, out, items.map((i) => [i, home(lo, i)]), top), order = new Map(items.map((i, k) => [i.id, k])); return { items: out.sort((a, b) => order.get(a.id) - order.get(b.id)), gone: gone.map((i) => i.t) }; }
 
-const counted = (t) => INROW(t) || t === 'gas'; // 機櫃、冷氣和滅火鋼瓶，幾台是自己決定的：房間變大不會自己多，變小也不會偷偷少
-// 換上新的隔間。fresh 是要重新擺家具的房間；to 是換成別的房子大小時的新尺寸
-export function apply(D, floor, next, { fresh = [], to = D.size } = {}) {
+// 機櫃、空調、鋼瓶、UPS、配電盤和儲電池，幾台是自己決定的：房間變大不會自己多，變小也不會偷偷少
+const machine = (t) => INROW(t) || t === 'gas', spark = (t) => ['ups', 'panel', 'battery'].includes(t), yours = (t, u) => (u === 'server' && (machine(t) || spark(t))) || (u === 'power' && spark(t));
+const added = (i, floor) => !/^s-/.test(i.id) && (!i.id.startsWith(`${floor}-`) || /^\w+-\d+b*$/.test(i.id)); // 自己加的，不是預設那一組裡的
+const stood = (id) => `s-${id}`.slice(0, 24); // 放不下的時候先頂著用的那一件
+// 換上新的隔間。fresh 是要重新擺家具的房間；to 是換成別的房子大小時的新尺寸；stay：機櫃、空調和 UPS 那些留著，不換成預設的那一組。own：自己加的家具也都留著
+// 沒動過的房間，照新的大小換一整組；動過的房間，原本的東西留著，不會多出沒放過的
+// 放不下、先收起來的記在 D.away，之後房間夠大就自己擺回來
+export function apply(D, floor, next, { fresh = [], to = D.size, stay = false, own = false } = {}) {
   const a = frameOf(D), from = D.plans[floor], A = lay(floor, a, from), again = new Set(fresh), cur = D.items[floor]; next = copy(next);
   for (const r of [...next.L, next.N, ...next.R]) { const o = find(from, r.id); if (!o || o.r.u !== r.u || again.has(r.id)) { again.add(r.id); delete r.own; } }
-  next = cleanPlan(next, floor, frame(to)); if (!next) return null; const fr = frame(to, { ...D.plans, [floor]: next }), B = lay(floor, fr), out = [], mine = [];
-  const sets = new Map(); for (const r of B.all) { const set = furnish(floor, fr, r, B), o = !again.has(r.id) && A.all.find((q) => q.id === r.id); if (!o) { out.push(...set); continue; } const was = new Map(furnish(floor, a, o, A).map((i) => [i.id, J(i)])), now = new Map(set.map((i) => [i.id, i])); sets.set(r.id, { r, o, was, now }); for (const i of set) if (!was.has(i.id) && !cur.some((j) => j.id === i.id) && !(r.u === 'server' && counted(i.t))) out.push(i); }
+  next = cleanPlan(next, floor, frame(to)); if (!next) return null; const fr = frame(to, { ...D.plans, [floor]: next }), B = lay(floor, fr), out = [], mine = [], put = D.away?.[floor] || []; let saved = false; const shed = [], goes = (i, u, to) => { const ok = own && added(i, floor) && (to === u || (ITEMS[i.t].g === '衛浴' ? USES[to].g === '洗香香' : !(machine(i.t) || spark(i.t)))); if (!ok && own && (added(i, floor) || machine(i.t))) shed.push(i.t); return ok; }; // saved：有沒有留住自己加的。goes：房間沒了，自己加的跟著搬過去；馬桶、浴缸只搬進另一間洗澡的，機櫃只搬進另一間機房。shed：自己加的東西和機櫃，這次被收走的，訊息會說
+  const sets = new Map(); for (const r of B.all) { const set = furnish(floor, fr, r, B), o = !again.has(r.id) && A.all.find((q) => q.id === r.id); if (!o) { const [m, s] = [machine, spark].map((is) => stay && cur.some((i) => is(i.t) && yours(i.t, r.u) && yours(i.t, home(A, i).u) && home(B, i) === r)), swapped = (j) => own && !cur.some((i) => i.id === j.id) && cur.some((i) => added(i, floor) && home(B, i) === r && needOf(r.u, i.t)?.includes(j.t)); out.push(...set.filter((i) => (!yours(i.t, r.u) || !(spark(i.t) ? s : m)) && !swapped(i))); continue; } // swapped：預設的床拿掉、換成自己挑的那張，就不用再多一張
+    const was = new Map(furnish(floor, a, o, A).map((i) => [i.id, J(i)])), now = new Map(set.map((i) => [i.id, i])), here = cur.filter((i) => home(A, i) === o), same = here.length === was.size && here.every((i) => was.get(i.id) === J(plain(i))) && !put.some((w) => w.room === r.id); sets.set(r.id, { r, o, was, now, same }); if (same) for (const i of set) if (!was.has(i.id) && !yours(i.t, r.u)) out.push(i); }
   for (const i of cur) {
-    const s = sets.get(home(A, i).id); if (!s) continue; if (s.was.get(i.id) === J(plain(i))) { const at = s.now.get(i.id); if (at) out.push(wear({ ...at }, i)); if (at || s.r.u !== 'server' || !counted(i.t)) continue; }
+    const s = sets.get(home(A, i).id); if (!s) { const r = home(B, i), u = home(A, i).u; if ((stay && yours(i.t, u) && yours(i.t, r.u)) || goes(i, u, r.u)) { mine.push([{ ...i }, r]); saved ||= added(i, floor); } else if (!own && (added(i, floor) || machine(i.t))) shed.push(i.t); continue; } if (s.was.get(i.id) === J(plain(i))) { const at = s.now.get(i.id); if (at) out.push(wear({ ...at }, i)); if (at || (s.same && !yours(i.t, s.r.u))) continue; }
     const { r, o } = s, edge = (v, a0, b0, a1, b1) => (v - a0 <= b0 - v ? Math.min(a1 + v - a0, b1) : Math.max(b1 - (b0 - v), a1)), [x0, , x1] = o.main, [u0, , u1] = r.main; mine.push([{ ...i, x: r2(i.x > x1 + 0.01 ? u1 + i.x - x1 : edge(i.x, x0, x1, u0, u1)), z: r2(edge(i.z, o.a, o.b, r.a, r.b)) }, r]); // 靠哪面牆，就跟著哪面牆走
   }
-  const gone = settle(floor, fr, out, mine, D.order[3] === floor), seen = new Set(); for (const i of out) { let id = i.id; while (seen.has(id)) id += 'b'; seen.add(id); i.id = id; }
+  // 換房子大小以後，一定要有的那件（床、沙發）塞不下，先放小一號的頂著
+  const hold = (i, r, gone) => { const need = needOf(r.u, i.t), has = (j) => j !== i && need.includes(j.t) && home(B, j) === r; if (!need || out.some(has) || mine.some(([j]) => has(j) && !gone.includes(j))) return []; const big = ITEMS[i.t].s[0] * ITEMS[i.t].s[1], set = [...sets.get(r.id).now.values()].filter((j) => need.includes(j.t) && j.t !== i.t), rest = need.filter((t) => t !== i.t && ITEMS[t].s[0] * ITEMS[t].s[1] < big && !set.some((j) => j.t === t)).map((t) => ({ t, x: i.x, z: i.z, r: i.r })); return [...set, ...rest].map(({ t, x, z, r: turn }) => ({ id: stood(i.id), t, x, z, r: turn })); };
+  const redone = (w) => again.has(w.room) && !added(w.i, floor) && (!(stay && yours(w.i.t, w.u)) || out.some((i) => i.id === w.i.id)); // 重新擺過的房間，預設那一組已經重來了，收著的預設家具就作廢；機櫃那些照數量留著
+  const top = D.order[3] === floor, gone = settle(floor, fr, out, mine, top, to === D.size ? null : hold), swap = gone.map((i) => out.find((j) => j.id === stood(i.id))?.t).filter(Boolean), of = new Map(mine.map(([i, r]) => [i.id, r])), wait = put.map((w) => { if (!stay || find(next, w.room)) return w; const r = home(B, w.i); return { ...w, room: r.id, u: goes(w.i, w.u, r.u) ? r.u : w.u }; }).filter((w) => find(next, w.room)?.r.u === w.u && !redone(w)), spot = (w) => [w.i, B.all.find((r) => r.id === w.room)], held = wait.filter((w) => out.some((i) => i.id === stood(w.i.id))), left = [], seen = new Set();
+  for (const w of held) { const t = out.filter((i) => i.id !== stood(w.i.id)); if (settle(floor, fr, t, [spot(w)], top).length) left.push(w.i); else out.splice(0, out.length, ...t); } left.push(...settle(floor, fr, out, wait.filter((w) => !held.includes(w)).map(spot), top)); // 原本那件回得來，頂著的那件就收掉
+  const shut = [...gone.map((i) => ({ i, room: of.get(i.id).id, u: of.get(i.id).u })), ...wait.filter((w) => left.includes(w.i))];
+  const { [floor]: _, ...rest } = D.away || {}; D.away = shut.length ? { ...rest, [floor]: shut } : rest; const at = new Map(cur.map((i, k) => [i.id, k])), nth = (i) => at.get(i.id) ?? cur.length; out.sort((p, q) => nth(p) - nth(q)); for (const i of out) { let id = i.id; while (seen.has(id)) id += 'b'; seen.add(id); i.id = id; }
   D.plans = { ...D.plans, [floor]: next }; D.items[floor] = out; if (D.paint?.[floor]) { const { [floor]: mine, ...rest } = D.paint; D.paint = { ...rest, ...cleanPaint({ [floor]: mine }, () => spotsOf(B).map((r) => r.id)) }; } // 房間不在了，刷過的顏色也跟著收掉
-  return { gone, short: B.all.filter((r) => again.has(r.id)).flatMap((r) => lacks(r.u, out.filter((i) => home(B, i) === r))) };
+  return { gone: gone.map((i) => i.t), swap, shed, own: own && saved, again: wait.length - left.length, short: B.all.filter((r) => again.has(r.id)).flatMap((r) => lacks(r.u, out.filter((i) => home(B, i) === r))) };
 }
 
 // 往外推到可以切的地方：電梯和衛浴門口不能有牆
@@ -69,8 +82,18 @@ export function setUse(D, floor, id, u) {
   return apply(D, floor, plan, { fresh: [id] });
 }
 export const canPark = (D, floor, id) => { const q = find(planIn(D, floor), id), fr = frameOf(D); return floor === 'garage' && !!q && q.side === 'L' && !q.i && q.r.u !== 'garage' && fr.d - garageEnd(fr) >= MIN; }; // 車庫只能在一樓最前面
-export function tidy(D, floor) { const q = copy(D.plans[floor]); for (const r of [...q.L, q.N, ...q.R]) delete r.own; D.plans = { ...D.plans, [floor]: q }; D.items[floor] = furnishAll(floor, frameOf(D)); } // 整層重新擺：從舊版搬來的房間也一起
-export function redo(D, floor, id) { const plan = copy(planIn(D, floor)); return find(plan, id) && apply(D, floor, plan, { fresh: [id] }); } // 重新擺這一間的家具
+export function tidy(D, floor) { const q = copy(D.plans[floor]); const ids = [...q.L, q.N, ...q.R].map((r) => { delete r.own; return r.id; }); return apply(D, floor, q, { fresh: ids, stay: true, own: true }); } // 整層重新擺：從舊版搬來的房間也一起
+// 換樓層。最上面那層多一座往屋頂的樓梯：擋到的東西讓開，讓不開的先收起來；輪到別層當最上面，收著的就試著擺回來
+export function reorder(D, order) {
+  const was = D.order, got = { gone: [], again: 0, moved: 0 }; D.order = order; if (order[3] === was[3]) return got;
+  for (const f of [order[3], was[3]]) {
+    const top = f === order[3], fr = frameOf(D), lo = lay(f, fr), list = D.items[f], bad = top ? issues(list, blocks(f, fr, D.pool, top), fr) : {}, stuck = list.filter((i) => bad[i.id]), put = D.away?.[f] || []; if (!stuck.length && !put.length) continue;
+    const out = list.filter((i) => !bad[i.id]), gone = settle(f, fr, out, stuck.map((i) => [{ ...i }, home(lo, i)]), top), still = put.filter((w) => { const r = lo.all.find((q) => q.id === w.room); return !r || out.some((i) => i.id === stood(w.i.id)) || settle(f, fr, out, [[{ ...w.i }, r]], top).length; }), at = new Map(list.map((i, k) => [i.id, k])), nth = (i) => at.get(i.id) ?? list.length, seen = new Set();
+    out.sort((p, q) => nth(p) - nth(q)); for (const i of out) { let id = i.id; while (seen.has(id)) id += 'b'; seen.add(id); i.id = id; } D.items[f] = out;
+    const shut = [...still, ...gone.map((i) => ({ i, room: home(lo, i).id, u: home(lo, i).u }))], { [f]: _, ...rest } = D.away || {}; D.away = shut.length ? { ...rest, [f]: shut } : rest; got.gone.push(...gone.map((i) => i.t)); got.again += put.length - still.length; got.moved += stuck.length - gone.length;
+  } return got;
+}
+export function redo(D, floor, id) { const plan = copy(planIn(D, floor)); return find(plan, id) && apply(D, floor, plan, { fresh: [id], stay: true, own: true }); } // 重新擺這一間的家具
 
 // 可以在哪裡切：兩邊都至少要留 MIN；先滿足原本那間要的大小。新的那間已經知道要做什麼，就只拿夠用的（最多一半），不然切在中間
 function cutAt(plan, side, i, fr, first = MIN, second = MIN) {
@@ -82,7 +105,7 @@ export function split(D, floor, id, u = 'empty') {
   q.r.z = z; q.list.splice(q.i + 1, 0, fresh); const got = apply(D, floor, plan, { fresh: [nid] }); return got && { ...got, id: nid };
 }
 export const canAbsorb = (plan, id, dir) => { const q = find(plan, id), o = q && q.side !== 'N' && q.list[q.i + dir]; return o && o.u !== 'garage' && q.r.u !== 'garage' ? o : null; };
-export function absorb(D, floor, id, dir) { const plan = copy(planIn(D, floor)), q = find(plan, id); if (!canAbsorb(plan, id, dir)) return null; if (dir > 0) q.r.z = q.list[q.i + 1].z; q.list.splice(q.i + dir, 1); return apply(D, floor, plan); }
+export function absorb(D, floor, id, dir) { const plan = copy(planIn(D, floor)), q = find(plan, id), o = canAbsorb(plan, id, dir); if (!o) return null; if (q.r.u === 'empty' && o.u !== 'empty') { const got = absorb(D, floor, o.id, -dir); return got && { ...got, id: o.id }; } if (dir > 0) q.r.z = q.list[q.i + 1].z; q.list.splice(q.i + dir, 1); return apply(D, floor, plan, { stay: true, own: true }); } // 選到的是空房間，就讓隔壁把它併進去
 export function shift(D, floor, id, dir) { // 跟隔壁換位置，深度各自帶著走
   const fr = frameOf(D), plan = copy(planIn(D, floor)), q = find(plan, id); if (!canAbsorb(plan, id, dir)) return null; const k = Math.min(q.i, q.i + dir), [p, n] = [q.list[k], q.list[k + 1]], a = start(plan, q.side, k, fr), end = n.z, z = a + (n.z - p.z); q.list.splice(k, 2, n, p); n.z = q.side === 'L' ? snapCut(z, fr) : r2(z); p.z = end; if (q.side === 'L') { if (n.z < a + least(n)) n.z = push(a + least(n), fr, 1); if (n.z > end - least(p)) n.z = push(end - least(p), fr, -1); if (n.z < a + least(n) - 0.01) return null; } return apply(D, floor, plan);
 }
@@ -94,9 +117,9 @@ export function setWall(D, floor, id, w, gap) { const plan = copy(planIn(D, floo
 export function rename(D, floor, id, name) { const plan = copy(planIn(D, floor)), q = find(plan, id); if (!q) return null; name = String(name || '').trim().slice(0, 8); if (name && name !== USES[q.r.u].n) q.r.n = name; else delete q.r.n; return apply(D, floor, plan); }
 
 // 整層換格局或清空以前，先把原本的收起來，隨時可以放回來
-const held = (D, floor) => ({ size: D.size, plan: D.plans[floor], items: D.items[floor], paint: D.paint[floor] || null });
-const stow = (D, floor) => { if (!emptyFloor(D, floor)) D.stash = { ...D.stash, [floor]: held(D, floor) }; };
-export function unstow(D, floor) { const s = D.stash?.[floor]; if (!s) return null; const now = held(D, floor), blank = emptyFloor(D, floor), T = { ...D, size: s.size || D.size, plans: { ...D.plans, [floor]: s.plan }, items: { ...D.items, [floor]: s.items } }; if (T.size !== D.size) resizePlan(T, floor, D.size); D.plans = { ...D.plans, [floor]: T.plans[floor] }; D.items[floor] = T.items[floor]; D.paint = { ...D.paint }; if (s.paint) D.paint[floor] = s.paint; else delete D.paint[floor]; D.stash = { ...D.stash }; if (blank) delete D.stash[floor]; else D.stash[floor] = now; return { gone: [], short: [] }; }
+const held = (D, floor) => ({ size: D.size, plan: D.plans[floor], items: D.items[floor], paint: D.paint[floor] || null, ...(D.away?.[floor] && { away: D.away[floor] }) });
+const drop = (D, floor) => { if (!D.away?.[floor]) return; const { [floor]: _, ...rest } = D.away; D.away = rest; }, stow = (D, floor) => { const h = !emptyFloor(D, floor) && held(D, floor); drop(D, floor); if (h) D.stash = { ...D.stash, [floor]: h }; };
+export function unstow(D, floor) { const s = D.stash?.[floor]; if (!s) return null; const now = held(D, floor), blank = emptyFloor(D, floor); drop(D, floor); const T = { ...D, size: s.size || D.size, plans: { ...D.plans, [floor]: s.plan }, items: { ...D.items, [floor]: s.items }, away: { ...D.away, ...(s.away && { [floor]: s.away }) } }; if (T.size !== D.size) resizePlan(T, floor, D.size); D.away = T.away; D.plans = { ...D.plans, [floor]: T.plans[floor] }; D.items[floor] = T.items[floor]; D.paint = { ...D.paint }; if (s.paint) D.paint[floor] = s.paint; else delete D.paint[floor]; D.stash = { ...D.stash }; if (blank) delete D.stash[floor]; else D.stash[floor] = now; return { gone: [], short: [] }; }
 
 // 整層一次換好的格局。z：A 梯廳前緣、B 梯廳後緣、E 後院
 const P = (l, n, r) => (fr) => { const A = fr.zones.F[3], B = fr.zones.B[1], at = { A, B, E: fr.d, G: garageEnd(fr), h: r2(A * 0.5), q: r2(A * 0.6) }, z = (v) => (typeof v === 'string' ? at[v] : v); return { L: l.map(([u, e, w, gap, n], i) => ({ id: 'abcdef'[i], u, z: z(e), w: w || USES[u].w, ...(gap && { gap: 1 }), ...(n && { n }) })), N: { id: 'n', u: n === 'shrine' && fr.key === 's' ? 'read' : n }, R: r.map((u, i) => ({ id: 'rst'[i], u: i && fr.d - fr.bath < needs(u, 'R') ? 'storage' : u, z: i === r.length - 1 ? fr.d : fr.bath })) }; };
@@ -141,9 +164,9 @@ export function addRoom(D, u, only) {
   const first = go([old, ...tries(busy)]); if (first) return first;
   const roomy = (q) => { const t = { ...D, plans: { ...D.plans }, items: { ...D.items } }; if (!setUse(t, q.floor, q.r.id, u)) return false; const p = planIn(t, q.floor), k = find(p, q.r.id); return depthOf(p, k.side, k.i, fr) >= needs(u, k.side) - 0.05; }, tight = busy.filter((q) => q.r.u === 'empty' && q.side !== 'N' && sides.includes(q.side) && q.h < needs(u, q.side)).sort((p, q) => q.h - p.h).find(roomy); // 差一點就放得下的空房間，跟隔壁借一點
   if (tight) { const got = go([tight]); if (got) return got; }
-  const big = busy.filter((x) => x.side !== 'N' && sides.includes(x.side) && x.r.u !== 'garage' && x.h - needs(x.r.u, x.side) >= needs(u, x.side) && canSplit(planIn(D, x.floor), x.r.id, fr)).sort((p, o) => (p.r.u === 'server') - (o.r.u === 'server') || o.h - needs(o.r.u, o.side) - (p.h - needs(p.r.u, p.side))); // 都滿了，就從最寬裕的那間切一塊，機房最後才切
+  const big = busy.filter((x) => x.side !== 'N' && sides.includes(x.side) && x.r.u !== 'garage' && !(u === 'server' && x.r.u === 'server') && x.h - needs(x.r.u, x.side) >= needs(u, x.side) && canSplit(planIn(D, x.floor), x.r.id, fr)).sort((p, o) => (p.r.u === 'server') - (o.r.u === 'server') || o.h - needs(o.r.u, o.side) - (p.h - needs(p.r.u, p.side))); // 都滿了，就從最寬裕的那間切一塊，機房最後才切
   const late = go(tries(idle)); if (late) return late;
-  for (const x of big) { const p = planIn(D, x.floor), z = cutAt(p, x.side, x.i, fr, needs(x.r.u, x.side), needs(u, x.side)), a = start(p, x.side, x.i, fr); if (z - a < needs(x.r.u, x.side) - 0.01 || p[x.side][x.i].z - z < needs(u, x.side) - 0.01) continue; const got = split(D, x.floor, x.r.id, u); if (got) return { ...got, floor: x.floor }; }
+  for (const x of big) { const p = planIn(D, x.floor), z = cutAt(p, x.side, x.i, fr, needs(x.r.u, x.side), needs(u, x.side)), a = start(p, x.side, x.i, fr); if (z - a < needs(x.r.u, x.side) - 0.01 || p[x.side][x.i].z - z < needs(u, x.side) - 0.01) continue; const got = split(D, x.floor, x.r.id, u); if (got) return { ...got, floor: x.floor, from: x.r }; }
   return null;
 }
 export function dropRoom(D, u, only) { const q = roomsIn(D, only).filter((x) => x.r.u === u).reduce((a, x) => (!a || (x.r.t || 0) >= (a.r.t || 0) ? x : a), null); if (!q) return null; const got = setUse(D, q.floor, q.r.id, 'empty'); return got && { ...got, floor: q.floor, id: q.r.id }; } // 最近加的先減
@@ -151,7 +174,7 @@ export function dropRoom(D, u, only) { const q = roomsIn(D, only).filter((x) => 
 // 換房子大小：改過的隔間照比例搬過去
 export function resizePlan(D, floor, size) {
   const a = frame(D.size), b = frame(size), mapped = (v, p, q) => { for (let i = 1; i < p.length; i++) if (v <= p[i] + 0.001 || i === p.length - 1) return q[i - 1] + ((v - p[i - 1]) / (p[i] - p[i - 1])) * (q[i] - q[i - 1]); }, stops = (f) => [0, f.zones.F[3], f.zones.B[1], r2(f.lift + 1.05), f.d], strip = (f) => [f.lift, f.bath, f.d], p = copy(D.plans[floor]);
-  for (const r of p.L) r.z = r.u === 'garage' ? garageEnd(b) : r2(mapped(r.z, stops(a), stops(b))); for (const r of p.R) r.z = r2(mapped(r.z, strip(a), strip(b))); p.L.forEach((r, i) => { if (r.u === 'server') grow(p, 'L', i, needs('server', 'L'), b); }); return apply(D, floor, p, { to: size });
+  for (const r of p.L) r.z = r.u === 'garage' ? garageEnd(b) : r2(mapped(r.z, stops(a), stops(b))); for (const r of p.R) r.z = r2(mapped(r.z, strip(a), strip(b))); for (const l of [p.L, p.R]) for (let i = l.length - 2; i >= 0; i--) if (l[i].u !== 'garage') l[i].z = Math.min(l[i].z, r2((i === l.length - 2 ? b.d : l[i + 1].z) - MIN)); p.L.forEach((r, i) => { if (r.u === 'server') grow(p, 'L', i, needs('server', 'L'), b); }); return apply(D, floor, p, { to: size });
 }
 
 // 樓層叫什麼：跟某個現成格局一樣就用它的名字，不然挑最重要的一兩間

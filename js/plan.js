@@ -1,7 +1,7 @@
 // 平面配置：尺寸、樓層模組、固定設備與預設家具。單位：公尺。
 // 座標：x 由左到右、z 由臨街（0）到後院（d）。右側 2.4 m 是「服務帶」（樓梯、電梯、衛浴、管道），
 // 左側整片是「自由帶」，所以每一層都能互換。
-import { ITEMS } from './catalog.js';
+import { ITEMS, kin } from './catalog.js';
 import { lay, planOf, roomName, garageEnd } from './rooms.js';
 
 export const FH = 3.4, SLAB = 0.22, TANK = 1.5, STRIP = 2.4, PING = 3.305785;
@@ -41,7 +41,7 @@ export const POOLS = {
 export const LIMITS = { len: [4, 12, 0.5], w: [2, 4.4, 0.1], depth: [1, 1.2, 0.05], temp: [10, 42, 1], tub: [34, 43, 1] };
 export function cleanPool(x) { // 存檔裡的泳池：不認得的就用預設，數字收進做得到的範圍
   const p = x && typeof x === 'object' ? x : {}, num = (k, d) => (typeof p[k] === 'number' && Number.isFinite(p[k]) ? Math.min(LIMITS[k][1], Math.max(LIMITS[k][0], p[k])) : d);
-  return { kind: typeof p.kind === 'string' && Object.hasOwn(POOLS, p.kind) ? p.kind : 'lane', len: num('len', 6), depth: num('depth', 1.2), ...(p.w > 0 && { w: num('w', 2) }), ...Object.fromEntries(['temp', 'tub'].filter((k) => Number.isFinite(p[k])).map((k) => [k, Math.round(num(k))])) };
+  return { kind: typeof p.kind === 'string' && Object.hasOwn(POOLS, p.kind) ? p.kind : 'lane', len: num('len', 6), depth: num('depth', 1.2), ...(typeof p.w === 'number' && p.w > 0 && { w: num('w', 2) }), ...Object.fromEntries(['temp', 'tub'].filter((k) => Number.isFinite(p[k])).map((k) => [k, Math.round(num(k))])) };
 }
 export function poolBox(fr, p) {
   if (p.kind === 'none') return null;
@@ -67,10 +67,11 @@ export const tagsOf = (k, fr) => lay(k, fr).all.filter((r) => r.side !== 'N' || 
 export const roomsOf = (k, pool, fr) => (k === 'pool' ? [[pool.kind === 'none' ? '庭院' : '泳池', 'A', 0.4, 0.35], ['日光甲板', 'A', 0.5, 0.86]] : tagsOf(k, fr)); // 房間名稱標籤 [文字, 區域, x 比例, z 比例, 次要]。次要：1 只在大畫面標，也不列進樓層清單；2 只是窄畫面不標
 
 export const solarOn = (fr, n = 4) => Array.from({ length: Math.min(n, 4) }, (_, k) => ({ id: `pool-solar${k || ''}`, t: 'solar', x: r2(fr.f + 0.63 + (k % 2) * 1.14), z: r2(fr.nook + 0.79 + (k >> 1) * 1.54), r: 0 })); // 樓梯間屋頂上的四片太陽能板
+export const tankOn = (fr) => ({ id: 'pool-tank2', t: 'tank2', x: r2(fr.f + 0.95), z: r2((fr.stair + fr.lift) / 2), r: 0 }); // 水塔放在電梯塔的屋頂上
 export function roofItems(fr, kind) { // 屋頂一開始有什麼。id 固定，換大小或換做法的時候認得出是同一件
   const { f, w, d, nook } = fr, m = f / 2, list = [['lounger', m - 1.35, d - 1.35, 180], ['umbrella', m - 0.6, d - 1.2, 0], ['lounger', m + 0.15, d - 1.35, 180], ['planter', f + 0.6, d - 0.3, 180], ['outsofa', (f + w) / 2, 0.75, 0], ['bbq', w - 0.42, d - 0.95, 270], ...(fr.key !== 's' ? [['planter', w - 0.3, nook - 1, 270]] : []), ['outshower', w - 0.6, showerZ(fr), 270]];
   if (kind === 'none') list.push(['hottub', 1.5, 1.6, 0], ['planter', 0.32, d * 0.42, 90], ['planter', 0.32, d * 0.58, 90], ['outdining', m - 0.1, d / 2, 0], ['plant', f - 0.5, 0.5, 0]);
-  const n = {}; return list.map(([t, x, z, r]) => ({ id: `pool-${t}${(n[t] = (n[t] || 0) + 1) > 1 ? n[t] : ''}`, t, x: r2(x), z: r2(z), r })).concat(solarOn(fr));
+  const n = {}; return list.map(([t, x, z, r]) => ({ id: `pool-${t}${(n[t] = (n[t] || 0) + 1) > 1 ? n[t] : ''}`, t, x: r2(x), z: r2(z), r })).concat(solarOn(fr), tankOn(fr));
 }
 
 // 旋轉後的佔地（四捨五入到 90 度；斜放的取外框）
@@ -80,7 +81,8 @@ export function footprint(i) {
   return [i.x - W, i.z - D, i.x + W, i.z + D];
 }
 
-export const aloft = (i, fr) => { if (i.t !== 'solar') return false; const [a, b, c, e] = footprint(i); return a > fr.f - 0.12 && b > fr.nook - 0.22 && c < fr.w + 0.12 && e < fr.stair + 0.12; }; // 太陽能板放在樓梯間的屋頂上
+// 屋頂上面還有兩層：1 是樓梯間的屋頂（太陽能板、水塔），2 是電梯塔的屋頂（水塔），0 就是甲板
+export const aloft = (i, fr) => { const tank = kin(i.t) === 'tank'; if (i.t !== 'solar' && !tank) return 0; const [a, b, c, e] = footprint(i); return a > fr.f - 0.12 && b > fr.nook - 0.22 && c < fr.w + 0.12 && e < fr.stair + 0.12 ? 1 : tank && a > fr.f - 0.2 && b > fr.stair - 0.2 && c < fr.f + 2.1 && e < fr.lift + 0.2 ? 2 : 0; };
 
 // 每層的牆、窗、地板，都從隔間算出來（rooms.js）。左側離地界滿 1 公尺（side）才能開窗，不然只能用看不透的玻璃磚
 export const partitions = (floor, fr) => lay(floor, fr).walls, finishes = (floor, fr) => lay(floor, fr).floors;

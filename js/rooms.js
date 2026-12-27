@@ -60,7 +60,7 @@ export const least = (r) => (r.u === 'server' ? USES.server.min : MIN); // 牆�
 export const garageEnd = (fr) => Math.max(fr.zones.F[3], 5.6);
 
 // 哪裡可以切：電梯門口和衛浴門口不能有牆，靠太近就跳到旁邊那一條線
-export function snapCut(z, fr) { const A = fr.zones.F[3], B = fr.zones.B[1], C = r2(fr.lift + 1.05); z = r2(Math.round(z * 20) / 20); if (z <= A || z >= C) return z; return z < B ? (z - A < B - z ? A : B) : z - B < C - z ? B : C; }
+export function snapCut(z, fr) { const A = fr.zones.F[3], B = fr.zones.B[1], C = r2(fr.lift + 1.05), on = [A, B, C].find((v) => Math.abs(v - z) < 0.006); if (on) return r2(on); z = r2(Math.round(z * 20) / 20); if (z <= A || z >= C) return z; return z < B ? (z - A < B - z ? A : B) : z - B < C - z ? B : C; }
 
 // 示範屋的五種格局
 export function classicPlan(floor, fr) {

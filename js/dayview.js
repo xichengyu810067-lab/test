@@ -1,4 +1,5 @@
 // 入住那一站：播放、時間軸、今天的行程、稱號，最後把房子介紹帶走。
+import { zh } from './catalog.js';
 import { hhmm } from './day.js';
 import { DAYS, TITLE_COUNT, almost } from './script.js';
 import { PALS } from './party.js';
@@ -22,13 +23,13 @@ function ending(D, C, ui) {
   return `<div class="card">${photo}<p>今天的稱號</p><h3>${esc(title)}</h3><p>${bits.join('，')}。${was != null && was !== v.floors ? `上次電梯坐了 ${was} 層。` : ''}</p>${row(btn('live-go', 'live', '', '再過一天', true), ui.day.over.next && btn('other', 'kind', ui.day.over.next, `換${DAYS[ui.day.over.next].name}`), tip && btn('tip', 'tip', tip[2], tip[1], false, ` data-at="${tip[3] || ''}"`))}${tip ? `<p>${esc(tip[0])}</p>` : ''}</div>`;
 }
 export function dayPanel(D, C, ui) {
-  const { day, today: T } = ui, kind = DAYS[day.kind], E = T.events, hours = [8, 12, 16, 20, 24].filter((h) => h - T.start > 1), bare = FLOOR_LIST.filter((f) => emptyFloor(D, f)).map((f) => placeOf(D, f)).sort(), long = T.total % 60 > 44 ? `快${'一兩三四'[Math.floor(T.total / 60)]}分鐘` : `${'一兩三四'[Math.max(0, Math.floor(T.total / 60) - 1)]}分多鐘`;
+  const tub = D.items.pool.some((i) => i.t === 'hottub'), { day, today: T } = ui, kind = DAYS[day.kind], E = T.events, hours = [8, 12, 16, 20, 24].filter((h) => h - T.start > 1), bare = FLOOR_LIST.filter((f) => emptyFloor(D, f)).map((f) => placeOf(D, f)).sort(), long = T.total % 60 > 44 ? `快${'一兩三四'[Math.floor(T.total / 60)]}分鐘` : `${'一兩三四'[Math.max(0, Math.floor(T.total / 60) - 1)]}分多鐘`;
   return `${head(ui, '住進去過一天', day.over ? '' : `${T.crew.length ? '家裡有什麼，就玩什麼' : '你擺成怎樣，就怎樣住'}，${long}過完。`)}
     <section class="live">${day.over ? ending(D, C, ui) : `<div class="keys"><button class="btn" id="prev" data-do="jump" data-v="-1">上一件</button><button class="btn go" id="live-go" data-do="live" data-out="go">${val('go', D, C, ui)}</button><button class="btn" id="next" data-do="jump" data-v="1">下一件</button><button class="btn" id="pace" data-do="pace" data-out="pace">${val('pace', D, C, ui)}</button></div>${day.invite && day.kind !== 'party' ? row(btn('invite', 'kind', 'party', '叫朋友來開趴')) : ''}`}
       <div class="trip" id="trip" style="--sky:linear-gradient(90deg,${sky(T)})">${track(T)}<input type="range" id="hour" data-set="ui.hour" data-k="when" aria-label="今天幾點" min="${T.start}" max="${T.end}" step="0.05" value="${ui.hour}"><div class="hours" aria-hidden="true">${hours.map((h) => `<i style="left:${(100 * (h - T.start)) / (T.end - T.start)}%">${h}</i>`).join('')}</div></div>
       <p class="think" data-out="think"></p>
-      <div class="sum four${C.racks ? '' : ' three'}">${stat(C.pool.area ? '現在的池水' : '熱水', 'warm', D, C, ui)}${C.racks ? stat('機櫃在忙', 'load', D, C, ui) : ''}${stat(T.crew.length ? '社交電量' : '你的電量', 'juice', D, C, ui)}${stat('電梯坐了', 'rode', D, C, ui)}</div></section>
-    ${bare.length ? `<section class="empty"><p>${bare.map((i) => LEVEL[i]).join('、')}還空著，住起來會有回音。</p>${row(btn('fill', 'go', bare[0], `去設計 ${LEVEL[bare[0]]}`))}</section>` : ''}
+      <div class="sum four${(C.racks > 0) + (C.pool.area > 0 || tub) < 2 ? ' three' : ''}">${C.pool.area || tub ? stat(C.pool.area ? '現在的池水' : '按摩浴缸', 'warm', D, C, ui) : ''}${C.racks ? stat('機櫃在忙', 'load', D, C, ui) : ''}${stat(T.crew.length ? '社交電量' : '你的電量', 'juice', D, C, ui)}${stat('電梯坐了', 'rode', D, C, ui)}</div></section>
+    ${bare.length ? `<section class="empty"><p>${bare.length > 4 ? '五層都還空著' : zh`${bare.map((i) => LEVEL[i]).join('、')}還空著`}，住起來會有回音。</p>${row(btn('fill', 'go', bare[0], `去設計 ${LEVEL[bare[0]]}`))}</section>` : ''}
     ${sec('換一種日子', `${few('kind', 'kind', Object.entries(DAYS).map(([k, v]) => [k, v.name]), day.kind, '哪一種日子')}<p class="soft">${kind.note}</p>`)}
     ${T.crew.length ? sec('今天的客人', `<div class="pals">${PALS.map((p, i) => `<label for="pal-${i}"><span><i style="background:${p.shirt}"></i>${p.job}</span><input id="pal-${i}" data-pal="${i}" value="${esc(day.pals[i])}" maxlength="12" autocomplete="off" spellcheck="false" enterkeyhint="done"></label>`).join('')}</div>`, '改成你朋友的名字，他們就會來。名字只記在這台裝置。') : ''}
     ${sec('今天的行程', `<ol class="list plan" id="plan">${E.map((e, i) => `<li><button id="ev-${i}" data-do="event" data-v="${i}"><time>${hhmm(e.h)}</time>${esc(e.name)}</button><span>${LEVEL[e.level]}</span></li>`).join('')}</ol>`, '點一件，直接跳到那時候。')}

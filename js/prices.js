@@ -6,14 +6,13 @@ export const LAND = {
   old: [37, 48, 60], tp: [24, 31, 40], sl: [22, 26, 34], xt: [51, 66, 78], wr: [43, 52, 75], fy: [27, 35, 50],
   qs: [20, 23, 30],
 };
-// 蓋房子、裝潢和設備。rc、out_、floor_、wall_、base_ 每坪，part_ 每公尺，pool_m2 和 windows 每平方公尺，pool_beam 每噸，line 每 10 千瓦，design 是百分比，其他每件或每間
+// 蓋房子、裝潢、設備、水電和院子。rc、out_、floor_、wall_、base_、g_（院子地面）每坪，part_、w_（1.8 公尺高的圍牆）和 gaspipe 每公尺，pool_m2 和 windows 每平方公尺，pool_beam 每噸，linefee 和 linehv 每千瓦，design 是百分比，hv 後面的數字是幾千瓦，balcony_ 每一層的陽台，其他每件或每間
 export const WORK = {
-  rc: [14, 18, 23], design: [3, 7, 12], survey: [25, 50, 110], pool_base: [90, 150, 250], pool_m2: [5, 8, 12], pool_beam: [1, 2, 4],
-  jet: [130, 200, 320], garden: [25, 50, 110], yard: [0.8, 1.8, 4], gate: [20, 45, 100], hex: [10, 18, 35], pv: [5, 6.5, 8],
-  batt: [12, 22, 33], charger: [3, 5, 10], lift_s: [70, 100, 170], lift_m: [95, 140, 220], lift_l: [115, 165, 270], lift_glass: [150, 270, 450],
-  ac_s: [2.6, 4.2, 7], ac_l: [5, 7.5, 12], ac_duct: [5.5, 8, 12], erv: [16, 30, 50], curtain: [0.6, 1.2, 2.5], curtain_e: [1, 2.1, 4],
-  lock: [0.8, 2.2, 4], cam: [2.5, 4.5, 8], robot: [0.9, 2, 3.8], dehumid: [0.7, 1.8, 3], water: [5, 12, 20], boiler: [7, 10, 16],
-  smart: [25, 50, 120], wifi: [6, 14, 28], gen: [30, 55, 95], rain: [3, 7, 15], windows: [0.9, 1.5, 2.8], garage: [4, 7.5, 17],
+  rc: [14, 18, 23], design: [3, 7, 12], survey: [19, 40, 85], pool_base: [90, 150, 250], pool_m2: [5, 8, 12], pool_beam: [1, 2, 4],
+  jet: [130, 200, 320], garden: [25, 50, 110], hex: [10, 18, 35], lift_s: [70, 100, 170], lift_m: [95, 140, 220], lift_l: [115, 165, 270],
+  lift_glass: [150, 270, 450], ac_s: [2.6, 4.2, 7], ac_l: [5, 7.5, 12], ac_duct: [5.5, 8, 12], erv: [16, 30, 50], curtain: [0.6, 1.2, 2.5],
+  curtain_e: [1, 2.1, 4], lock: [0.8, 2.2, 4], cam: [2.5, 4.5, 8], robot: [0.9, 2, 3.8], dehumid: [0.7, 1.8, 3], water: [5, 12, 20],
+  boiler: [7, 10, 16], smart: [25, 50, 120], wifi: [6, 14, 28], rain: [3, 7, 15], windows: [0.9, 1.5, 2.8], garage: [4, 7.5, 17],
   floor_wood: [0.35, 0.6, 1.2], floor_herring: [0.6, 0.95, 1.6], floor_tatami: [0.35, 0.65, 1.2], floor_terrazzo: [0.55, 1, 1.6], floor_flower: [0.65, 1, 1.6], floor_marble: [1.4, 2.5, 4.8],
   floor_hex: [0.75, 1.1, 1.6], floor_check: [0.55, 0.8, 1.25], floor_tile: [0.65, 1, 1.8], floor_mosaic: [0.8, 1.2, 2], floor_cement: [0.25, 1, 1.6], floor_carpet: [0.18, 0.4, 0.9],
   floor_grass: [0.1, 0.18, 0.3], floor_epoxy: [0.6, 0.95, 1.6], wall_paint: [0.09, 0.15, 0.26], wall_brick: [0.4, 0.75, 1.2], wall_conc: [0.25, 0.55, 1.2], wall_plank: [0.5, 1, 1.8],
@@ -23,10 +22,19 @@ export const WORK = {
   deck: [0.95, 1.3, 1.7], base_basic: [1.6, 2.5, 3.5], base_mid: [4.4, 6, 8.2], base_high: [9, 11.5, 17.2], bath: [4, 6.5, 11], wetroom: [1, 2.2, 3.8],
   sound: [1.8, 4, 8.5], stairfin: [4, 7.8, 15], gpu8: [700, 830, 1050], gpu8x: [1250, 1750, 2500], gpu4: [285, 335, 600], mini: [90, 108, 135],
   nas: [85, 115, 170], net: [14, 30, 75], empty: [3, 5, 15], crac: [38, 65, 110], ups: [22, 40, 75], gas: [20, 40, 80],
-  room: [30, 60, 130], perrack: [5, 12, 30], line: [3, 7, 15], floor_plain: [0.25, 0.35, 0.45], gasboiler: [3.1, 4.2, 5.4], fan: [0.28, 0.6, 1.2],
-  floor_rubber: [0.2, 0.28, 0.5], garage_fancy: [8, 12, 20],
+  room: [30, 60, 130], perrack: [5, 12, 30], floor_plain: [0.25, 0.35, 0.45], gasmore: [5, 8, 14], balcony_cafe: [0.25, 0.5, 1.2], balcony_wash: [0.08, 0.2, 0.5],
+  balcony_herb: [0.2, 0.4, 1], balcony_duck: [0.03, 0.06, 0.15], strings: [0.3, 0.8, 2], gasboiler: [3.1, 4.2, 5.4], fan: [0.28, 0.6, 1.2], floor_rubber: [0.2, 0.28, 0.5],
+  garage_fancy: [8, 12, 20], waterjoin: [2.7, 3.5, 7.6], sewer: [3, 7, 20], cist3: [5, 9, 16], cist5: [7, 12, 21], cist10: [11, 18, 33],
+  cist20: [19, 29, 52], pump_up: [1, 1.7, 3.5], pump_boost: [1.5, 2.4, 5], gasjoin: [2, 5, 15], gaspipe: [0.045, 0.09, 0.14], gastap: [0.15, 0.3, 0.6],
+  gassafe: [0.6, 2.3, 4.2], eh: [1.3, 2.4, 3.6], poolgas: [13, 19, 28], firegas: [1.8, 4.3, 10], lpgloose: [0.6, 1.2, 2.4], feed1: [4, 7, 12],
+  feed3: [12, 22, 40], linefee: [0.33, 0.33, 0.33], linehv: [0.341, 0.341, 0.341], hv100: [90, 150, 250], hv200: [130, 210, 340], hv500: [220, 330, 520],
+  hv1000: [320, 480, 750], g_grass: [0.1, 0.2, 0.4], g_turf: [0.25, 0.5, 1], g_slate: [0.65, 1, 1.8], g_pebble: [0.55, 0.85, 1.25], g_gravel: [0.15, 0.35, 0.75],
+  g_brick: [0.4, 0.6, 1.05], g_deck: [0.95, 1.4, 1.9], g_conc: [0.33, 0.5, 0.9], g_sand: [0.4, 1.1, 1.8], g_soil: [0.15, 0.35, 0.75], g_grid: [0.28, 0.5, 0.9],
+  g_zen: [0.9, 1.6, 3.8], g_rubber: [0.9, 1.6, 2.5], w_plaster: [0.65, 1.05, 1.6], w_brick: [0.75, 1.1, 1.7], w_stone: [1.2, 2.1, 4], w_iron: [0.4, 0.65, 1.2],
+  w_alu: [0.7, 1.2, 1.8], w_wood: [0.28, 0.6, 1.2], w_hedge: [0.1, 0.25, 0.6], w_glass: [0.85, 1.35, 2.5], w_bamboo: [0.25, 0.75, 1.2], gate_fold: [3.5, 6, 10],
+  gate_slide: [7, 12, 24], gate_swing: [9, 17, 35], gate_wood: [12, 25, 50], gate_torii: [2.5, 5.5, 12], gate_side: [1.2, 3, 7], intercom: [1.8, 4.2, 8],
 };
-// 家具家電和機器：每件
+// 家具家電、機器和院子裡的東西：每件。發電機和水塔含安裝
 export const STUFF = {
   sofa: [2, 5, 12], armchair: [0.4, 1, 3], coffee: [0.3, 0.9, 2], tv: [6, 13, 30], lamp: [0.17, 0.4, 2.5], cornersofa: [2.5, 6.5, 15], massage: [4, 9, 24],
   hangchair: [0.3, 0.8, 2.7], beanbag: [0.2, 0.4, 0.8], fireplace: [1.4, 3, 7], shelf: [1.5, 3, 5], rackshelf: [0.3, 0.5, 0.9], plant: [0.2, 0.4, 1.2], rug: [0.5, 1, 3.7],
@@ -45,11 +53,19 @@ export const STUFF = {
   outsofa: [0.7, 2, 4], outdining: [0.7, 2, 4.5], hottub: [16, 30, 60], planter: [0.4, 0.7, 1.8], gazebo: [5, 11, 24], swing: [0.7, 1.3, 2.8], firepit: [0.4, 0.8, 1.5],
   veggie: [0.3, 0.7, 1.2], outscreen: [0.8, 3, 4.5], rack: [700, 830, 1050], rackx: [1250, 1750, 2500], rackf: [2790, 3310, 4160], rack4: [285, 335, 600], rackm: [90, 108, 135],
   rackd: [85, 115, 170], rackn: [14, 30, 75], rack0: [3, 5, 15], crac: [38, 65, 110], ups: [22, 40, 75], gas: [20, 40, 80], hp_s: [8, 12, 19],
-  hp_m: [12, 18, 30], hp_l: [17, 25, 42], battery: [12, 22, 33], solar: [2.2, 2.86, 3.52], genset: [30, 55, 95], cdu: [220, 400, 760], panel: [2.75, 5, 9.5],
-  outshower: [0.825, 1.5, 2.85],
+  hp_m: [12, 18, 30], hp_l: [17, 25, 42], battery: [12, 22, 33], solar: [2.2, 2.86, 3.52], gen5: [6.5, 18.5, 33], gen10: [10, 32, 48], gen20: [21, 47, 92],
+  genset: [29, 55, 107], gen50: [42, 72, 125], gen100: [65, 120, 200], gen200: [122, 205, 360], gen500: [270, 450, 850], tank1: [1.2, 1.7, 2.8], tank2: [1.6, 2.3, 4],
+  tank3: [2.2, 3, 5.2], tank5: [3.3, 5, 8], oiltank: [5, 10, 20], gasrack: [1.5, 3, 6], hvbox: [130, 210, 340], cdu: [120, 240, 450], cherry: [1, 2.3, 5],
+  maple: [1, 2.2, 5], pine: [2.2, 5, 15], palm: [1, 1.8, 4], frangi: [0.9, 2, 4], bamboo: [0.3, 0.6, 1.3], fruit: [0.4, 0.9, 2], bigtree: [3.2, 5.5, 12],
+  bush: [0.15, 0.35, 1], flowerbed: [0.8, 1.8, 3.5], hedge: [0.15, 0.4, 0.9], topiary: [0.8, 1.8, 5], koi: [12, 25, 60], fountain: [3, 8.5, 18], rockery: [3.5, 9, 20],
+  outsink: [0.8, 2, 4.5], pathlight: [0.2, 0.38, 0.7], uplight: [0.17, 0.33, 0.65], bulbs: [0.4, 0.8, 1.6], stonelamp: [1.5, 3.2, 8], shade: [0.9, 1.5, 3.5], outshower: [0.9, 1.8, 4],
+  hoop: [1, 1.9, 4.7], kidswing: [0.35, 0.9, 2.5], playset: [2, 5, 12], sandbox: [0.6, 1.3, 2.4], bigtramp: [0.8, 1.4, 3.6], goal: [0.15, 0.3, 0.7], seesaw: [0.3, 0.6, 1.8],
+  treehouse: [3, 9, 28], putting: [1.2, 3.5, 8], minitrain: [5, 12, 80], pizza: [1.2, 4, 15], picnic: [0.5, 1.1, 2.2], hammock: [0.12, 0.3, 1.2], outtub: [2.2, 6.5, 13],
+  wadepool: [0.3, 0.65, 1.2], beachset: [0.5, 1.2, 2.2], pergola: [3.5, 7, 18], icecart: [1, 3.5, 8], shed: [0.9, 2.2, 5.5], greenhouse: [2.2, 6, 14], carport: [5, 9, 18],
+  doghouse: [0.15, 0.6, 2.8], coop: [0.4, 1.3, 3.5], catrun: [0.5, 2, 8], container: [8, 15, 28], dino: [3.5, 9, 22], shrine: [1.6, 5, 15], gnome: [0.15, 0.5, 1.4],
+  giantcat: [2.5, 6, 15], mailbox: [0.15, 0.6, 1.9], flagpole: [0.9, 2.5, 5.5], robotmower: [2.2, 4.8, 11.5], scarecrow: [0.03, 0.1, 0.3], moai: [2.8, 5.5, 15], camper: [153, 182, 354],
+  sportscar: [144, 168, 271], scooter: [5, 8, 12], moto: [38, 44, 60], minicar: [62, 73, 86], golfcart: [18, 40, 60], boat: [12, 30, 75], panel: [2.75, 5, 9.5],
 };
-// 用電：每個月前 2000 度、超過以後，一度幾元；fee 是基本費
-export const POWER = { first: 3.3, over: 4.34, fee: 75 };
 // 最近真的賣掉的五樓電梯透天：地幾坪、建物幾坪、多少萬
 export const SOLD = [
   { n: '北屯敦化三街', when: '2026-06', land: 50.9, floor: 123.5, v: 6980 },
@@ -104,6 +120,9 @@ export const SOURCES = [
     ['BigGo 比價：42U 機櫃', 'https://biggo.com.tw/s/42U%20%E6%A9%9F%E6%AB%83/'],
     ['凱茂資訊：台中機房建置費用', 'https://www.kmau.com.tw/lp/datacenter-taichung.html'],
     ['NVIDIA：DGX B300 使用手冊，看耗電', 'https://docs.nvidia.com/dgx/dgxb300-user-guide/introduction-to-dgxb300.html'],
+    ['Telequip：80 和 200 千瓦的水冷分配器賣多少', 'https://shoponline.telequip.net/brands/coolit/'],
+    ['MarketPublishers：水冷分配器的全球平均單價', 'https://marketpublishers.com/report/other_industries/global-high-cooling-capacity-coolant-distribution-units-gir.html'],
+    ['Yahoo 拍賣：大同 50 噸氣冷式冰水機', 'https://tw.bid.yahoo.com/item/100011694584'],
   ]],
   ['家具家電', [
     ['IKEA 台灣：布沙發', 'https://www.ikea.com.tw/zh/products/sofas/fabric-sofas'],
@@ -113,5 +132,45 @@ export const SOURCES = [
     ['OPEN Design：系統櫃行情', 'https://www.openworld.tv/blog/system-cabinet.html'],
     ['OPEN Design：廚房翻新費用', 'https://www.openworld.tv/blog/kitchen-renovation-cost-guide.html'],
     ['BigGo 比價：滾筒洗衣機', 'https://biggo.com.tw/s/%E6%BB%BE%E7%AD%92%E6%B4%97%E8%A1%A3%E6%A9%9F/'],
+  ]],
+  ['水電、水塔和發電機', [
+    ['台電：線路設置費收費表（115 年）', 'https://service.taipower.com.tw/branch/files/file_pool/1/0P360615735465854956/1150101%E7%B7%9A%E8%B7%AF%E8%A8%AD%E7%BD%AE%E8%B2%BB%E6%94%B6%E8%B2%BB%E8%B2%BB%E7%8E%87%E8%A1%A8.pdf'],
+    ['台電營業規章：用多少電，接幾伏特', 'https://www.rootlaw.com.tw/LawArticle.aspx?LawID=A040100050007900-1110907'],
+    ['PRO360：老屋電線重拉費用', 'https://www.pro360.com.tw/price/electrician'],
+    ['PRO360：水塔更換費用', 'https://www.pro360.com.tw/guide/water_tower'],
+    ['台灣自來水公司：接水工程費標準表', 'https://www.water.gov.tw/ch/ServerFile/Get/6e6b04da-ae2c-42eb-a6af-5ab0c4e8f234?nodeId=813'],
+    ['壹蘋新聞網：台中北屯污水接管報價', 'https://news.nextapple.com/life/20261027/4FBFEB6D976193375283808247AC1D91'],
+    ['好房網：天然氣接管費', 'https://news.housefun.com.tw/news/article/993788262962.html'],
+    ['決標公告：臺中區監理所的 50 千瓦發電機', 'https://web.pcc.gov.tw/prkms/urlSelector/common/atm?pk=NzEyODgxMjc='],
+    ['決標公告：武陵農場的 100 千瓦發電機', 'https://web.pcc.gov.tw/prkms/urlSelector/common/atm?pk=NzEyNTc3ODI='],
+    ['決標公告：500 千瓦的發電機', 'https://web.pcc.gov.tw/prkms/urlSelector/common/atm?pk=NzA1MzEzOTk='],
+  ]],
+  ['電費、水費和瓦斯費', [
+    ['台電：各類電價表和計算範例', 'https://data.gov.tw/dataset/17060'],
+    ['台電：明年的離峰日', 'https://service.taipower.com.tw/branch/d104/xmdoc/cont?xsmsid=0M242581319249050237&sid=0Q195347303224922633'],
+    ['台電：太陽能賣電的價格（115 年）', 'https://service.taipower.com.tw/branch/files/file_pool/1/0Q135380953829401912/%285%29115%E5%B9%B4%E5%86%8D%E7%94%9F%E8%83%BD%E6%BA%90%E8%BA%89%E8%B3%BC%E8%B2%BB%E7%8E%87%E8%A8%88%E7%AE%97%E5%85%AC%E5%BC%8F.pdf'],
+    ['台灣自來水公司：水價表', 'https://www.water.gov.tw/ch/Subject/Detail/1288?nodeId=813'],
+    ['欣林天然氣：氣價公告', 'https://www.slng.com.tw/information/history.aspx'],
+    ['能源署：各縣市桶裝瓦斯均價', 'https://www2.moeaea.gov.tw/oil111/LPG/CountyCityAvg'],
+    ['台灣中油：柴油價格', 'https://vipmbr.cpc.com.tw/mbwebs/ShowHistoryPrice_oil.aspx'],
+    ['中華電信：光世代上網費', 'https://www.cht.com.tw/home/consumer/broadband/preferential/hinetbroadbandpromo'],
+  ]],
+  ['每樣東西吃多少電', [
+    ['能源局：家庭節約能源手冊', 'https://2blog.ilc.edu.tw/wp-content/uploads/sites/2724/6450/6450-767645.pdf'],
+    ['聯合新聞網：台電整理的家電瓦數', 'https://udn.com/news/story/7266/9647864'],
+    ['NOWnews：變頻冷氣三個月實測', 'https://www.nownews.com/news/6221664'],
+    ['LG 台灣：家用冷氣型錄', 'https://www.lg.com/content/dam/channel/wcms/tw/air-care/all-air-care/2025%E5%AE%B6%E7%94%A8%E5%86%B7%E6%B0%A3%E5%9E%8B%E9%8C%84.pdf'],
+    ['工商時報：透天電梯一個月幾度電', 'https://www.ctee.com.tw/news/20230508700556-430601'],
+    ['ENERGY STAR：電視的耗電登錄', 'https://data.energystar.gov/d/pd96-rr3d'],
+  ]],
+  ['院子', [
+    ['OPEN Design：庭園造景費用', 'https://www.openworld.tv/blog/garden-landscaping-cost-guide.html'],
+    ['OPEN Design：修樹和庭院維護費用', 'https://www.openworld.tv/blog/garden-maintenance-cost-guide.html'],
+    ['Wotel：圍牆每公尺多少', 'https://www.wotel.com.tw/news_page.php?id=3659'],
+    ['OPEN Design：電動大門價格', 'https://www.openworld.tv/blog/automatic-driveway-gate-guide.html'],
+    ['PRO360：鋪草皮和修剪', 'https://www.pro360.com.tw/price/garden_maintanace'],
+    ['PRO360：水泥和抿石子', 'https://www.pro360.com.tw/price/cement_concrete'],
+    ['PRO360：移植樹木', 'https://www.pro360.com.tw/price/tree_transplant'],
+    ['宜蘭國瑞園藝：種草皮和果樹的報價單', 'https://returntolandgardening.com/%e5%9c%92%e8%97%9d%e5%b7%a5%e7%a8%8b/%e8%8d%89%e7%9a%ae/%e5%8f%a4%e4%ba%ad%e7%a8%ae%e8%8d%89%e7%9a%ae%e5%8f%8a%e7%a8%ae%e6%a4%8d%e6%9e%9c%e6%a8%b9%e6%96%bd%e5%b7%a5%e5%85%b140%e5%9d%aa/'],
   ]],
 ];

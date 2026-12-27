@@ -27,7 +27,7 @@ function gear(floor, fr, kinds) {
 export function upgrade(x) {
   const size = ['s', 'm', 'l'].includes(x.size) ? x.size : 'm', base = frame(size), late = Array.isArray(x.later) ? x.later : [], order = Array.isArray(x.order) ? x.order : [], plans = {}, items = {}, stash = {}, paint = { ...(x.paint && typeof x.paint === 'object' && x.paint) }, own = (p) => { for (const r of [...p.L, p.N, ...p.R]) r.own = 1; return p; };
   const had = {}; for (const f of FLOOR_LIST) had[f] = x.plans && Object.hasOwn(x.plans, f) ? cleanPlan(x.plans[f], f, base) : null; let seen = had.ai ? 0 : 1; for (const f of FLOOR_LIST) if (had[f]) for (const r of had[f].L) if (r.u === 'server' && seen++) r.u = 'empty'; // 舊版一棟只有一間機房
-  const kinds = (typeof x.racks === 'number' && KINDS[x.racks]) || KINDS[2], good = (l) => (Array.isArray(l) ? l.filter((i) => i && typeof i.t === 'string' && Object.hasOwn(ITEMS, i.t) && !ITEMS[i.t].fix && Number.isFinite(i.x) && Number.isFinite(i.z)) : null);
+  const kinds = (typeof x.racks === 'number' && KINDS[x.racks]) || KINDS[2], good = (l) => (Array.isArray(l) ? l.filter((i) => i && typeof i.t === 'string' && Object.hasOwn(ITEMS, i.t) && !ITEMS[i.t].fix && Number.isFinite(i.x) && Number.isFinite(i.z)).map((i) => (Number.isFinite(i.r) ? i : { ...i, r: 0 })) : null);
   for (const f of FLOOR_LIST) {
     const plan = had[f] || own(classicPlan(f, base)), fr = frame(size, { [f]: plan }), mine = good(x.items?.[f]), tools = gear(f, fr, kinds), all = mine && [...mine, ...(had[f] ? [] : fixtures(f, fr)), ...tools]; // 沒有家具清單的樓層，之後會照用途重擺
     if (!mine) { plans[f] = plan; continue; } const full = settleAll(f, fr, all, order[3] === f).items;
@@ -36,6 +36,6 @@ export function upgrade(x) {
   }
   const roof = good(x.items?.pool); if (roof) items.pool = [...roof, { id: 'pool-outshower', t: 'outshower', x: r2(base.w - 0.6), z: showerZ(base), r: 270 }, ...solarOn(base)];
   const p = cleanPool(x.pool), out = { ...x, v: 2, size, plans, items, stash, paint, area: x.area === 'z14' && x.landPrice == null ? null : x.area };
-  if (roof && p.temp > 17 && p.kind !== 'none') { const D = { ...out, pool: p, items: { ...Object.fromEntries(FLOOR_LIST.map((f) => [f, []])), ...items } }; out.more = enough(compute(D).short); } // 原本指定的水溫，換成夠力的熱泵；位置在 design.js 找
+  if (roof && p.temp > 17 && p.kind !== 'none') { const D = { ...out, pool: p, items: { ...Object.fromEntries([...FLOOR_LIST, 'yard'].map((f) => [f, []])), ...items } }; out.more = enough(compute(D).short); } // 原本指定的水溫，換成夠力的熱泵；位置在 design.js 找
   return out;
 }

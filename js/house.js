@@ -4,6 +4,8 @@ import { Pen, mats, surface, floorPatch, wallPatch, wall, clad, climb, panes } f
 import { build } from './furniture.js';
 import { GROUND, wallOf } from './paint.js';
 import { scenery } from './scenery.js';
+import { groundView, fenceView, LAWN } from './yardview.js';
+import { Pipes, gearView } from './utilview.js';
 import { ITEMS } from './catalog.js';
 import { roomAt, spotsOf, lay } from './rooms.js';
 import { FH, SLAB, TANK, TOP, frame, hasCar, partitions, skin, finishes, poolBox, aloft, doorKey } from './plan.js';
@@ -266,24 +268,26 @@ function makeRoof(fr, S, pool, items) {
   R.group.add(R.slab, R.tub, R.rim, R.tiles, R.deck, R.ledge, R.water, R.trim, R.rail, R.house, R.core, R.stair, R.fixed, R.loose, R.lamp, R.lamp2, R.frame, R.scaffold); for (const s of Object.values(R.side)) R.group.add(s.full, s.cut);
   R.group.position.y = R.y; return R;
 }
-export function setRoofLoose(R, items, S) { unload(R.loose); const T = { ...S, sky: 1 }; for (const i of items) { const g = spawn(i, T); g.position.y = aloft(i, R.fr) ? TANK + PH + 0.16 : TANK; R.loose.add(g); } } // 太陽能板可以裝在樓梯間的屋頂上
+const perch = (i, fr) => [TANK, TANK + PH + 0.16, TANK + LH + 0.16][aloft(i, fr)]; // 屋頂的東西放在多高
+export function setRoofLoose(R, items, S) { unload(R.loose); const T = { ...S, sky: 1 }; for (const i of items) { const g = spawn(i, T); g.position.y = perch(i, R.fr); R.loose.add(g); } } // 太陽能板和水塔可以裝在樓梯間的屋頂上，水塔還能再往上，放到電梯塔頂
+
+export function setYardLoose(site, items, S) { unload(site.loose); const T = { ...S, sky: 1 }; for (const i of items) site.loose.add(spawn(i, T)); }
 
 // ---------- 基地 ----------
-function makeSite(fr, S, lot0, area) { // lot0 = {w, d, front}：右邊貼近地界，多出來的寬度都留在左邊當側院
+function makeSite(fr, S, { lot: lot0, area, yard: Y, items, out }) { // lot0 = {w, d, front}：右邊貼近地界，多出來的寬度都留在左邊當側院。Y：院子鋪什麼、圍什麼、什麼門。out：外牆上的電表、熱水器
   const g = new THREE.Group(), { w, d } = fr, lotW = lot0.w, lotD = lot0.d, x1 = w + 0.2, x0 = x1 - lotW, z0 = -lot0.front, z1 = z0 + lotD, y = -0.05;
   const base = (a, b, c, e, h, col, top = 0) => { const p = new Pen(S); p.box(c - a, h, e - b, (a + c) / 2, top - h, (b + e) / 2, col); return p.done(); };
   const X0 = x0 - 5.5, X1 = x1 + 5.5; g.add(base(X0, z0 - 9, X1, z1 + 2.5, 0.7, '#cfd6cf', y - 0.22));
-  const grass = surface('noise', '#86ad6d', 0.95), pave = surface('tile', S.id === 'tech' ? '#aeb8b6' : '#d8d2c5', 0.85), road = surface('noise', '#68757a', 0.95), walk = surface('tile', '#c7cdc9', 0.9);
+  const grass = surface('noise', '#86ad6d', 0.95), road = surface('noise', '#68757a', 0.95), walk = surface('tile', '#c7cdc9', 0.9);
   const lane = new THREE.Group(); for (const [a, b] of [[X0 - 45, X0], [X1, X1 + 45]]) lane.add(base(a, z0 - 9, b, z0, 0.7, '#cfd6cf', y - 0.22), floorPatch([a, z0 - 2, b, z0], y - 0.17, walk), floorPatch([a, z0 - 9, b, z0 - 2], y - 0.2, road)); lane.visible = false; g.userData.lane = lane; g.add(lane); // 過一天的時候馬路往兩頭接長，垃圾車才有路可以走
   g.add(floorPatch([X0, z0, x0, z1 + 2.5], y - 0.2, grass), floorPatch([x1, z0, X1, z1 + 2.5], y - 0.2, grass), floorPatch([x0, z1, x1, z1 + 2.5], y - 0.2, grass), floorPatch([X0, z0 - 2, X1, z0], y - 0.17, walk), floorPatch([X0, z0 - 9, X1, z0 - 2], y - 0.2, road));
-  const lot = new THREE.Group(); lot.add(floorPatch([x0, z0, x1, 0], y - 0.03, pave), floorPatch([x0, d, x1, z1], y - 0.03, surface('noise', '#8fb573', 0.95)), floorPatch([x0, 0, x1, d], y - 0.04, pave)); g.add(lot);
+  g.add(groundView(fr, S, Y));
   let p = new Pen(S); for (let i = 0; i < 6; i++) p.box(1.5, 0.01, 0.12, X0 + 1.6 + i * 3.2, y - 0.2, z0 - 5.5, '#eef2ef'); p.box(X1 - X0, 0.12, 0.15, (X0 + X1) / 2, y - 0.2, z0 - 2.05, '#e3e8e5');
   g.add(p.done());
   // 庭院：成屋後才出現
-  const yard = new THREE.Group(); p = new Pen(S); const wl = '#e9ece8'; p.box(0.12, 1.3, z1, x1 - 0.06, y, z1 / 2, wl); p.box(lotW, 1.3, 0.12, (x0 + x1) / 2, y, z1 - 0.06, wl);
-  p.box(w - 0.4, 0.4, 0.5, w / 2, y, z1 - 0.6, S.pot); for (let i = 0; i < 12; i++) p.ball(0.24 + (i % 3) * 0.05, 0.4 + i * (w - 0.8) / 11, y + 0.52 + (i % 2) * 0.12, z1 - 0.6, i % 2 ? S.leaf : S.leaf2, { rough: 1, sy: 1.15 }); for (let k = -0.5; k > z0 + 0.3; k -= 0.62) p.box(1.1, 0.05, 0.42, fr.f + 0.9, y - 0.02, k, S.stone);
-  const pl = -z0 - 1.4; p.box(0.4, 0.4, pl, w - 0.2, y, z0 + 0.5 + pl / 2, S.pot); for (let i = 0; i < pl * 5; i++) p.ball(0.2, w - 0.2, y + 0.5 + (i % 2) * 0.08, z0 + 0.65 + i * 0.2, i % 2 ? S.leaf : S.leaf2, { rough: 1 }); p.box(0.3, 1.1, 0.4, fr.f + 1.75, y, z0 + 0.5, S.louver); yard.add(p.done(), treeAt(0.9, d + 1.9, 0.78, S, 1), treeAt(w - 0.5, d + 1.7, 0.8, S, 2)); g.add(yard);
-  const near = g.userData.near = new THREE.Group(); near.add(treeAt(X0 + 1.6, z0 - 1.1, 1.0, S, 0), treeAt(X0 + 2.0, z1 - 1.5, 1.5, S, 3)); g.add(near, treeAt(X1 - 1.6, z0 - 1.1, 1.1, S, 2), treeAt(X1 - 1.8, z1 - 2, 1.4, S, 1), treeAt(X1 - 2.6, 5, 1.15, S, 0));
+  const yard = new THREE.Group(), loose = new THREE.Group(); loose.position.y = LAWN + 0.004; yard.add(fenceView(fr, S, Y), gearView(out, S), loose); g.add(yard); setYardLoose({ loose }, items.yard, S);
+  const lamps = [[fr.f + 0.9, 2.3, -1.3], [w / 2, 2.4, d + 1.2]].map(([a, b, c]) => { const l = new THREE.PointLight('#ffcf96', 0, 14, 1.6); l.position.set(a, b, c); l.visible = false; g.add(l); return l; }); // 只有晚上在設計院子的時候才亮
+  const near = g.userData.near = new THREE.Group(), trees = new THREE.Group(); near.add(treeAt(X0 + 1.6, z0 - 1.1, 1.0, S, 0), treeAt(X0 + 2.0, z1 - 1.5, 1.5, S, 3)); trees.add(treeAt(X1 - 1.6, z0 - 1.1, 1.1, S, 2), treeAt(X1 - 1.8, z1 - 2, 1.4, S, 1), treeAt(X1 - 2.6, 5, 1.15, S, 0)); g.add(near, trees);
   // 量地的界樁與紅線
   const stake = new THREE.Group(), RED = '#e8351f'; p = new Pen(S); for (const a of [x0, x1]) for (const b of [z0, z1]) { p.box(0.09, 1.1, 0.09, a, y - 0.1, b, '#c9986a'); p.box(0.12, 0.2, 0.12, a, y + 0.84, b, RED); } for (const b of [z0, z1]) p.box(lotW, 0.08, 0.08, (x0 + x1) / 2, y + 0.7, b, RED, { layer: 'glow' }); for (const a of [x0, x1]) p.box(0.08, 0.08, lotD, a, y + 0.7, (z0 + z1) / 2, RED, { layer: 'glow' }); stake.add(p.done()); g.add(stake);
   // 施工：基礎坑、泵浦車
@@ -292,16 +296,16 @@ function makeSite(fr, S, lot0, area) { // lot0 = {w, d, front}：右邊貼近地
   truck.add(p.done()); const arm = new THREE.Group(); p = new Pen(S); truck.add(arm);
   const boom = [[0, 1.6, -0.6], [0, 9, -2.6], [0, 17.5, 0.6], [0, 23.4, 4.6], [0, 21.4, 7.6]]; for (let i = 0; i < 4; i++) { const [, y1, a] = boom[i], [, y2, b] = boom[i + 1], dy = y2 - y1, dz = b - a; p.box(0.26 - i * 0.04, Math.hypot(dy, dz), 0.26 - i * 0.04, 0, (y1 + y2) / 2 - Math.hypot(dy, dz) / 2, (a + b) / 2, '#ff6a45', { rx: Math.atan2(dz, dy) }); } p.rod(0.06, 2.6, 0, 20.1, 7.6, '#2a3436'); arm.add(p.done()); truck.position.set(w * 0.42, y - 0.2, -7.8); dig.add(truck); g.add(dig);
   const far = area && scenery(area, S, { X0, X1, z0, z1 }); if (far) { near.visible = false; g.add(far); }
-  return { group: g, yard, stake, dig, footing, truck, arm, far, bounds: { x0, x1, z0, z1, X0, X1 } };
+  return { group: g, yard, loose, lamps, stake, dig, footing, truck, arm, far, aside: { right: [trees, far?.userData.sides.right], back: [far?.userData.sides.back] }, bounds: { x0, x1, z0, z1, X0, X1 } };
 }
 
 // ---------- 整棟 ----------
 export class House {
-  constructor() { this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); this.focus = null; this.stage = 'dream'; this.progress = 1; this.cut = true; this.night = 0; this.explode = 0; this.goal = 0; } // explode：格局那一步樓層現在拉開多少；goal：最後要拉到多少
+  constructor() { this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); this.focus = null; this.stage = 'dream'; this.progress = 1; this.cut = true; this.night = 0; this.explode = 0; this.goal = 0; this.util = new Pipes(); this.root.add(this.util.root); } // explode：格局那一步樓層現在拉開多少；goal：最後要拉到多少
   rebuild(st, S) {
     for (const o of [this.site?.group, this.roof?.group, this.car, this.pipe, ...(this.levels || []).map((l) => l.group)]) if (o) wipe(o);
     const fr = this.fr = frame(st.size, st.plans); this.S = S; this.st = st;
-    this.order = ['garage', ...st.order]; this.site = makeSite(fr, S, st.lot, st.area); this.levels = this.order.map((k) => makeLevel(k, fr, S, st.items[k], st.side, st.paint?.[k])); this.roof = makeRoof(fr, S, st.pool, st.items.pool);
+    this.order = ['garage', ...st.order]; this.site = makeSite(fr, S, st); this.levels = this.order.map((k) => makeLevel(k, fr, S, st.items[k], st.side, st.paint?.[k])); this.roof = makeRoof(fr, S, st.pool, st.items.pool);
     // 上屋頂的樓梯跟著「最高那一層」走，換樓層順序時整組搬過去
     let p = new Pen(S); stairsTop(p, fr, S); shaft(p, fr, S, WALL_H + SLAB); this.up = p.done(); p = new Pen(S); stairsTop(p, fr, S, CUT); shaft(p, fr, S, CUT); this.upCut = p.done();
     // 電梯車廂
@@ -316,21 +320,23 @@ export class House {
   }
   climb() { [...this.levels, this.roof].forEach((l, i) => { for (const g of l.skins) climb(g, i * FH); }); } // 外牆的磚一層接一層
   reorder(order) { const was = new Map(this.levels.map((l) => [l.floor, l.group.position.y])); this.order = ['garage', ...order]; this.levels = this.order.map((k) => this.levels.find((l) => l.floor === k)); this.levels.forEach((l, i) => { l.lift = was.get(l.floor) - this.baseY(i); }); this.climb(); this.settle(); this.show(); }
-  setSite(lot, area) { this.site.group.parent && wipe(this.site.group); this.site = makeSite(this.fr, this.S, lot, area); this.root.add(this.site.group); this.show(); }
+  setSite(st) { this.st = st; this.site.group.parent && wipe(this.site.group); this.site = makeSite(this.fr, this.S, st); this.root.add(this.site.group); this.show(); this.lights(this.night); }
   temper(w, tub) { // 水溫：顏色、煙和冰塊跟著變
     if (w != null) this.heat = [w, tub]; const [a, b] = this.heat || [28, 41], c = (v) => Math.min(1, Math.max(0, v)); water.top.uniforms.w.value = water.side.uniforms.w.value = a > 28 ? c((a - 28) / 12) : -c((22 - a) / 10); steam.pool.uniforms.k.value = c((a - 30) / 9); steam.tub.uniforms.k.value = c((b - 32) / 9); if (this.roof?.mist) { this.roof.mist.visible = a > 30; this.roof.ice.visible = a <= 12; }
   }
   setPool(pool, items) { wipe(this.roof.group); this.roof = makeRoof(this.fr, this.S, pool, items); this.body.add(this.roof.group); this.climb(); this.settle(); this.show(); this.temper(); this.lights(this.night); }
-  setItems(floor, items) { if (floor === 'pool') setRoofLoose(this.roof, items, this.S); else { setLoose(this.levels.find((l) => l.floor === floor), items, this.S); this.layoutPipe(); } }
+  setItems(floor, items) { if (floor === 'pool') setRoofLoose(this.roof, items, this.S); else if (floor === 'yard') setYardLoose(this.site, items, this.S); else { setLoose(this.levels.find((l) => l.floor === floor), items, this.S); this.layoutPipe(); } }
+  place(id, x, z, r) { const n = this.itemNode(id); if (!n) return; n.position.x = x; n.position.z = z; n.rotation.y = (r * Math.PI) / 180; if (this.focus === 5) n.position.y = perch({ ...n.userData.item, x, z, r }, this.fr); } // 拖著走：從電梯塔頂拖下來，就跟著落到甲板上
   itemNode(id) { const l = this.level(this.focus ?? 0); return l.loose.children.find((g) => g.userData.item.id === id); }
   // 樓層一層一層落下來；q 從 0 到 1
   drop(q) { [...this.levels, this.roof].forEach((l, i) => { const t = Math.min(1, Math.max(0, q * 1.95 - i * 0.17)), e = 1 - Math.pow(1 - t, 3); l.lift = (1 - e) * (9 + i * 2); l.group.visible = l.group.visible && t > 0; }); this.settle(); }
   // 抽出某一層時，上面的樓層往上讓開
-  part(i, q) { [...this.levels, this.roof].forEach((l, j) => { l.lift = j > i ? q * (10 + (j - i) * 3) : 0; }); this.settle(); }
-  levelOf(floor) { return floor === 'pool' ? 5 : this.order.indexOf(floor); }
-  level(i) { return i === 5 ? this.roof : this.levels[i]; }
+  get solo() { return this.focus === 6 ? 0 : this.focus; } // 設計院子（6）的時候，房子只留一樓那一層
+  part(i, q) { if (i === 6) i = 0; [...this.levels, this.roof].forEach((l, j) => { l.lift = j > i ? q * (10 + (j - i) * 3) : 0; }); this.settle(); }
+  levelOf(floor) { return floor === 'pool' ? 5 : floor === 'yard' ? 6 : this.order.indexOf(floor); }
+  level(i) { return i === 6 ? this.site : i === 5 ? this.roof : this.levels[i]; }
   baseY(i) { return i * FH + i * this.explode; }
-  floorY(i) { return i === 5 ? this.baseY(5) + TANK : this.baseY(i); }
+  floorY(i) { return i === 6 ? LAWN : i === 5 ? this.baseY(5) + TANK : this.baseY(i); }
   settle() { this.levels.forEach((l, i) => { l.group.position.y = this.baseY(i) + (l.lift || 0); }); this.roof.group.position.y = this.baseY(5) + (this.roof.lift || 0); this.carTo(this.carF || 0); this.layoutPipe(); }
   carTo(f) { this.carF = f; const a = Math.floor(f), y = this.floorY(a); this.car.position.y = y + (this.floorY(Math.min(5, a + 1)) - y) * (f - a); this.onCar?.(); } // 車廂記的是「幾樓」，樓層拉開時才會跟著走
   // 機房廢熱往上接到泳池：每一層有機房空調的都接上同一根立管
@@ -348,33 +354,41 @@ export class House {
   flow(t) { if (!this.pipePath) return; this.run = (this.run || 0) + Math.min(0.1, Math.max(0, t - (this.now || 0))) * 1.1 * (this.boost || 1); this.now = t; for (const { pts, at, dots } of this.pipePath.list) { const T = at[at.length - 1]; dots.forEach((m, i) => { const s = (this.run + (i * T) / dots.length) % T; let k = 1; while (k < at.length - 1 && at[k] < s) k++; m.position.lerpVectors(pts[k - 1], pts[k], (s - at[k - 1]) / (at[k] - at[k - 1] || 1)); }); } }
   // 哪些東西看得到
   show() {
-    const { stage, focus, progress: k } = this, bld = stage === 'build', solo = focus != null, site = this.site;
-    site.group.visible = !solo || !!this.sliding; site.stake.visible = stage === 'land'; site.group.userData.lane.visible = stage === 'live'; site.yard.visible = !bld; site.dig.visible = bld && k < 0.96; site.footing.visible = k < 0.1; site.truck.visible = bld && k > 0.06 && k < 0.7; site.arm.scale.y = Math.min(1, Math.max(0.16, Math.floor(k * 10 + 1e-6) / 5)); // 手臂跟著正在灌漿的那一層往上升
+    const { stage, solo: focus, progress: k } = this, bld = stage === 'build', solo = focus != null, site = this.site;
+    site.group.visible = !solo || this.focus === 6 || !!this.sliding; site.stake.visible = stage === 'land'; site.group.userData.lane.visible = stage === 'live'; site.yard.visible = !bld || k > 1; site.yard.scale.y = bld ? Math.min(1, Math.max(0.02, k - 1)) : 1; site.dig.visible = bld && k < 0.96; site.footing.visible = k < 0.1; site.truck.visible = bld && k > 0.06 && k < 0.7; site.arm.scale.y = Math.min(1, Math.max(0.16, Math.floor(k * 10 + 1e-6) / 5)); // 手臂跟著正在灌漿的那一層往上升
     const all = [...this.levels, this.roof], up = (i) => k >= 0.1 + i * 0.1, test = bld && k >= 0.72 && k < 0.8 && this.pool?.kind === 'lane'; // test：放水試漏
     all.forEach((l, i) => {
       const roof = i === 5; l.group.visible = (!solo || i === focus || !!this.sliding) && (!bld || up(i)); const done = !bld || k >= 0.62 + (roof ? 0.3 : 0.05 * i);
-      l.frame.visible = bld && !done; l.scaffold.visible = bld && k < 0.93; if (l.plants) l.plants.visible = !bld && !l.raw; for (const m of l.strings) m.visible = !bld; for (const x of [l.fixed, l.units, l.balcony, l.trim, l.rail]) if (x) x.visible = done && ((x !== l.fixed && x !== l.units) || !bld || k > 0.97);
+      l.frame.visible = bld && !done; l.scaffold.visible = bld && k < 0.93; if (l.plants) l.plants.visible = (!bld || k > 1) && !l.raw; for (const m of l.strings) m.visible = !bld || k > 1; for (const x of [l.fixed, l.units, l.balcony, l.trim, l.rail]) if (x) x.visible = done && ((x !== l.fixed && x !== l.units) || !bld || (x === l.units && this.got ? this.got.ai > 0 : k > 0.97));
       if (l.finish) l.finish.forEach((m) => { m.visible = !bld || k > 0.95; });
       if (roof) { l.leaf.visible = stage !== 'live'; l.house.visible = l.core.visible = l.deck.visible = l.tiles.visible = !bld || k >= 0.8; l.water.visible = !bld || k >= 0.99 || test; l.stair.visible = focus === 5 && !this.sliding; l.tub.visible = !bld || k >= 0.8 || this.pool?.kind !== 'jet'; l.rim.visible = l.tub.visible && bld && !done; } // 試水以後才貼磚、鋪木平台
-      l.loose.visible = !bld; l.wallsOn = done;
+      l.loose.visible = !bld || !!this.got; l.wallsOn = done;
     });
-    this.car.visible = !bld; this.onCar?.(); this.pipe.visible = !bld && !solo && this.cut && !!this.roof.pool && !!this.pipePath; const cap = this.levels[4]; if (this.up.parent !== cap.group) cap.group.add(this.up, this.upCut); const open = !bld || k >= 0.8; // 屋頂還沒蓋好以前，頂樓先畫一般樓梯
+    this.car.visible = !bld || k >= 1; this.onCar?.(); this.pipe.visible = !bld && stage !== 'util' && !solo && this.cut && !!this.roof.pool && !!this.pipePath; const cap = this.levels[4]; if (this.up.parent !== cap.group) cap.group.add(this.up, this.upCut); const open = !bld || k >= 0.8; // 屋頂還沒蓋好以前，頂樓先畫一般樓梯
     this.levels.forEach((l, i) => { const cut = focus === i, last = i === 4 && open; l.coreCut.visible = cut && !last; l.core.visible = !cut && !last; }); this.upCut.visible = focus === 4; this.up.visible = focus !== 4 && open;
     this.walls(this.eye || new THREE.Vector3(-1, 0.4, -0.4));
+  }
+  // 數錢的時候講到哪一樣，哪一樣就進場，家具一層一層搬。got：{ util, gear, stuff, ai } 各做到幾成；沒在數錢就是 null，全部都在。回傳有沒有整批到齊的（影子要重算）
+  bring(got) {
+    this.got = got; if (!this.levels) return false; let n = 0; const part = (t, i) => (i === 5 && (t.ton || t.gen) ? 'util' : t.g === ITEMS.hp_s.g || t.pv ? 'gear' : t.g === ITEMS.rack.g ? 'ai' : 'stuff');
+    [...this.levels, this.roof].forEach((l, i) => { for (const g of l.loose.children) { const k = part(ITEMS[g.userData.item.t], i), q = !got ? 1 : k === 'stuff' ? got.stuff * 6.5 - i : got[k]; g.visible = q > 0; g.scale.y = q > 0 && q < 1 ? Math.max(0.02, q) : 1; if (q >= 1) n++; } });
+    const was = this.here; this.here = n; return n !== was;
   }
   // 面向鏡頭的外牆自動收起來
   walls(dir) {
     this.eye = dir; const h = Math.hypot(dir.x, dir.z) || 1, n = { front: -dir.z / h, back: dir.z / h, left: -dir.x / h, right: dir.x / h }; let changed = false;
     [...this.levels, this.roof].forEach((l, i) => {
-      const solo = this.focus === i; const set = (o, v) => { if (o.visible !== v) { o.visible = v; changed = true; } };
+      const solo = this.solo === i; const set = (o, v) => { if (o.visible !== v) { o.visible = v; changed = true; } };
       for (const [k, s] of Object.entries(l.side)) { const hide = this.cut && n[k] > (this.peek === i ? 0.2 : 0.52); set(s.full, l.wallsOn && !hide && !(solo && i < 5)); set(s.cut, l.wallsOn && solo && i < 5); if (solo && i < 5) s.cut.scale.y = n[k] > 0.3 ? 0.22 : 1; }
       const low = solo || (this.peek === i && this.cut); if (l.inner) { set(l.inner.full, l.wallsOn && !low); set(l.inner.cut, l.wallsOn && low); } if (l.ledge) set(l.ledge, l.deck.visible && !(this.cut && !solo && n.left > 0.52));
     });
+    const stay = this.stage === 'land' || this.stage === 'live'; for (const [k, l] of Object.entries(this.site.aside)) for (const o of l) if (o) o.visible = stay || n[k] < 0.15; // 轉到旁邊那一帶的後面去看，大樓和車站就先讓開。選地點的時候要看的就是它，所以留著
     return changed;
   }
   lights(k) { // k：0 白天到 1 夜晚。lit：過一天的時候每層各亮多少；這時候燈的數量固定（每層前面那盞，加上跟著人走的一盞），天黑那一刻才不會頓一下
-    this.night = k; const single = this.focus, lit = this.lit; [...this.levels, this.roof].forEach((l, i) => { const on = lit ? (single != null && single !== i ? 0 : lit[i] * 1.25) : single == null ? 1 : single === i ? 1.2 : 0; l.lamp.intensity = k * on * (i === 5 ? 14 : 20); l.lamp2.intensity = lit ? 0 : k * on * (i === 5 ? 9 : 14); l.lamp.visible = lit ? true : k > 0.02 && on > 0; l.lamp2.visible = !lit && l.lamp.visible; });
+    this.night = k; const single = this.solo, lit = this.lit; for (const l of this.site.lamps) { l.visible = !lit && this.focus === 6 && k > 0.02; l.intensity = k * 17; } [...this.levels, this.roof].forEach((l, i) => { const on = lit ? (single != null && single !== i ? 0 : lit[i] * 1.25) : single == null ? 1 : single === i ? 1.2 : 0; l.lamp.intensity = k * on * (i === 5 ? 14 : 20); l.lamp2.intensity = lit ? 0 : k * on * (i === 5 ? 9 : 14); l.lamp.visible = lit ? true : k > 0.02 && on > 0; l.lamp2.visible = !lit && l.lamp.visible; });
+    const warm = lit || this.cut || single != null ? 0 : k; mats.pane.emissiveIntensity = warm * 0.85; mats.pane.opacity = 0.2 + warm * 0.2;
     mats.glow.color.setScalar(0.82 + 0.5 * k); water.top.uniforms.night.value = water.side.uniforms.night.value = k; mats.blink.uniforms.gain.value = 0.9 + 0.5 * k;
   }
-  tick(t) { water.top.uniforms.t.value = water.side.uniforms.t.value = t; mats.blink.uniforms.t.value = t; if (this.pipe.visible) this.flow(t); }
+  tick(t) { water.top.uniforms.t.value = water.side.uniforms.t.value = t; mats.blink.uniforms.t.value = t; if (this.pipe.visible) this.flow(t); this.util.flow(Math.min(0.1, Math.max(0, t - (this.t || 0)))); this.t = t; }
 }

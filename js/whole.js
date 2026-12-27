@@ -17,14 +17,14 @@ const sizeTab = (D, C) => `${sec('房子多大', `${seg('size', 'size', Object.e
 // ---------- 設備：每一樣都能單獨換、單獨關 ----------
 const one = (g, now) => `<li><span><b>${g.n}</b><small>${g.w}</small></span>${g.o ? few(`gear-${g.id}`, 'gear', Object.entries(g.o).map(([k, n]) => [`${g.id}:${k}`, n]), `${g.id}:${now}`, g.n) : `<button id="gear-${g.id}" class="flip" role="switch" aria-checked="${!!now}" aria-label="${g.n}" data-do="gear" data-v="${g.id}:${now ? 0 : 1}"><i></i></button>`}</li>`;
 function gearTab(D, C, ui) {
-  const now = gearNow(D), kinds = [...new Set(GEAR.map((g) => g.g))];
-  return `${kinds.map((k) => { const l = GEAR.filter((g) => g.g === k); return sec(k, `<ul class="gear">${l.filter((g) => !g.max).map((g) => one(g, now[g.id])).join('')}</ul>${l.some((g) => g.max) ? counts(l.filter((g) => g.max).map((g) => stepper(`gear-${g.id}`, ['gearLess', 'gearMore'], g.id, now[g.id], g.n, { note: g.w, unit: '台', full: now[g.id] >= g.max }))) : ''}`); }).join('')}
-  ${sec('一個月大概用多少電', `<div class="sum">${stat('整棟一起算', 'kwh', D, C, ui)}${stat('大約是幾戶人家的量', 'homes', D, C, ui)}</div>`, C.racks ? '機櫃整天開著，所以它們吃最多。' : '')}`;
+  const now = gearNow(D), list = GEAR.filter((g) => !g.u), kinds = [...new Set(list.map((g) => g.g))];
+  return `<p class="soft">這一頁選的會算進用電和估價，圖上看不出來。</p>${kinds.map((k) => { const l = list.filter((g) => g.g === k); return sec(k, `<ul class="gear">${l.filter((g) => !g.max).map((g) => one(g, now[g.id])).join('')}</ul>${l.some((g) => g.max) ? counts(l.filter((g) => g.max).map((g) => stepper(`gear-${g.id}`, ['gearLess', 'gearMore'], g.id, now[g.id], g.n, { note: g.w, unit: '台', full: now[g.id] >= g.max }))) : ''}`); }).join('')}
+  ${sec('一個月大概用多少電', `<div class="sum">${stat('整棟一起算', 'kwh', D, C, ui)}${stat('大約是幾戶人家的量', 'homes', D, C, ui)}</div>${row(btn('to-use', 'tip', 'util', '看誰最會吃電', false, ' data-at="use"'), btn('to-water', 'tip', 'util', '選熱水器和淨水', false, ' data-at="water"'))}`)}`;
 }
 
 export function wholePanel(D, C, ui) {
   const tab = tabNow(D, ui);
-  return `${head(ui, '我的夢中情房', '從 1F 一層一層設計到屋頂，再選地點。最後一站照市場均價，算這棟要多少錢。')}
+  return `${head(ui, '我的夢中情房', '從 1F 一層一層設計到屋頂和院子，接好水電、選好地點，再照市場均價算這棟要多少錢。最後住進去過一天。')}
     ${row(btn('begin', 'go', 0, '從 1F 開始', true), btn('movein', 'go', 'live', '先住進去看看'))}
     ${tabBar(D, ui)}${{ size: sizeTab, look: lookTab, rooms: (d, c, u) => `${countSec(d, u)}${row(btn('mix', 'mix', '', '整棟閉眼亂隔'))}`, gear: gearTab }[tab](D, C, ui)}${onward(D, ui)}`;
 }

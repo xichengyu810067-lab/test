@@ -5,17 +5,17 @@ import { SHAPES as DECO } from './shapes-deco.js';
 import { SHAPES as FUN } from './shapes-fun.js';
 import { SHAPES as REST } from './shapes-rest.js';
 import { SHAPES as HOME } from './shapes-home.js';
+import { SHAPES as UTIL } from './shapes-util.js';
+import { SHAPES as GREEN } from './shapes-green.js';
+import { SHAPES as PATIO } from './shapes-patio.js';
+import { SHAPES as PARK } from './shapes-park.js';
+import { SHAPES as YARD } from './shapes-yard.js';
 import { Pen } from './kit.js';
 import { dye } from './paint.js';
 import { legs, plant, chair, screen } from './parts.js';
- // 客廳、餐廚、臥室、小孩、衛浴、工作
-
-
-
- // 機櫃、電池、熱泵、太陽能板
 
 export const SHAPES = {
-  ...HOME, ...REST, ...FUN, ...DECO, ...TECH,
+  ...HOME, ...REST, ...FUN, ...DECO, ...TECH, ...UTIL, ...GREEN, ...PATIO, ...PARK, ...YARD,
   // ---- 客廳 ----
   sofa(p, S) {
     p.soft(2.7, 0.26, 0.98, 0, 0.1, 0, S.fabric, 0.07); p.soft(2.7, 0.5, 0.24, 0, 0.3, -0.37, S.fabric, 0.09);

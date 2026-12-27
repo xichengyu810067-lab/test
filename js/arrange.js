@@ -140,6 +140,7 @@ const MORE = Object.fromEntries(Object.entries({
 }).map(([u, l]) => [u, l.split(' ').map((q) => q.split(':'))])), FACE = new Set(['vending', 'arcade', 'aquarium']), LONG = new Set(['bike', 'treadmill', 'spinbike', 'lounger']), full = (k) => k.out.reduce((s, i) => s + (ITEMS[i.t].flat ? 0 : ITEMS[i.t].s[0] * ITEMS[i.t].s[1]), 0) / k.area;
 function more(k) { for (const [how, t] of MORE[k.room.u] || []) { if (k.area < (k.room.u === 'yoga' ? 28 : 16) || full(k) > 0.28) return; if (how === 'w') k.wall(t, LONG.has(t) ? { turn: t === 'bike' ? 90 : t === 'lounger' ? 0 : 180 } : FACE.has(t) ? { sides: 'RBFL' } : {}); else if (how === 'c') k.corner(t); else k.middle(t, how === 'f' ? { m: [0], r: [0] } : { m: [0.8, 0.65, 0.5] }); } }
 
+export const needOf = (u, t) => (NEED[u] || []).find((k) => k.includes(t)); // 這種房間一定要有的那幾樣裡，t 算哪一組
 export const lacks = (u, items) => (NEED[u] || []).filter((k) => !k.some((t) => items.some((i) => i.t === t))).map((k) => k[k.length - 1]); // 還缺哪幾樣
 const memo = new Map(); // 同樣的房間只算一次
 export function furnish(floor, fr, room, lo = lay(floor, fr)) {

@@ -11,6 +11,13 @@ const FLOOR = { wood: 'wood', herring: 'herring', tatami: 'tatami', terrazzo: 't
 const WALL = { brick: 'brick', conc: 'conc', plank: 'plank', rock: 'rock', subway: 'subway', scale: 'scale', stripe: 'paper', dot: 'paper', star: 'mural', jungle: 'mural' }, OUT = { brick: 'brick', ding: 'ding', conc: 'conc', plank: 'plank', rock: 'rock', subway: 'tile', scale: 'tile', star: 'mural' };
 export const WET = ['bath', 'spa', 'sauna'], LOUD = ['ktv', 'cinema', 'music'], ROUGH = ['empty', 'pipe', 'garage', 'power']; // WET：磁磚和防水另外算一筆。LOUD：要做隔音。ROUGH：不用裝潢
 
+const WARM = [...ROUGH, 'server', 'storage', 'closet', 'bath'];
+export function cools(lo) { if (lo.raw) return []; const open = {}; for (const r of spotsOf(lo)) { const a = areaIn(r) / PING; if (a > 0.05 && r.side === 'L' && !WARM.includes(r.id === 'hall' ? 'hall' : r.u)) open[r.sp] = (open[r.sp] || 0) + a; } return Object.values(open); } // 一個不隔開的空間裝一台冷氣，各幾坪
+
+// 冷氣要幾台，用電和估價都看這裡：電風扇一個空間一台；藏在天花板的大約十坪一台；壁掛的，小房間一台小的，大空間照坪數多裝
+export const acsOf = (cool, kind) => (kind === 'fan' ? { fan: cool.length } : kind === 'duct' ? { duct: sum(cool, (a) => Math.max(1, Math.round(a / 10))) } : { s: cool.filter((a) => a < 9).length, l: sum(cool.filter((a) => a >= 9), (a) => Math.max(1, Math.round(a / 15))) });
+export const drapesOf = (lo, side) => (lo.raw ? 0 : sum([...lo.skin.front, ...lo.skin.back, ...(side ? lo.skin.left : [])].filter((o) => o.kind !== 'gap' && o.kind !== 'door' && o.b - o.a > 0.6), (o) => Math.max(0.5, (o.b - o.a) / 2.4))); // 一層要掛幾窗的窗簾，兩公尺四算一窗
+
 const base = { rubber: ['rubber', '橡膠地墊'], epoxy: ['plain', '環氧地坪'], raised: ['plain', '環氧地坪'], carpet: ['carpet', '地毯'] }, plainName = { wood: '木地板', tile: '石紋磚', cement: '水泥地', mosaic: '馬賽克' };
 function floorOf(D, f, r) { // 這一間鋪什麼：自己挑的、整棟統一的，都沒有就看風格
   const k = r.id === 'hall' ? (f === 'garage' ? 'stone' : 'main') : f === 'garage' && r.u === 'empty' ? 'stone' : USES[r.u].fl, own = D.paint[f]?.[r.id]?.f || (k === 'main' ? D.deco.main : k === 'wet' ? D.deco.wet : ''); if (own) return [FLOOR[GROUND[own][1]], nameOf(own)]; if (base[k]) return base[k];
@@ -27,15 +34,14 @@ function faces(lo, fr, r, side) {
 
 export function measure(D, C) {
   const { fr } = C, side = C.lot.side, floors = FLOOR_LIST.map((f) => {
-    const lo = lay(f, fr), bare = lo.raw && !D.items[f].length, rooms = spotsOf(lo).map((r) => ({ id: r.id, u: r.id === 'hall' ? 'hall' : r.u, n: r.n, a: areaIn(r) / PING, m2: faces(lo, fr, r, side), floor: floorOf(D, f, r), wall: wallOf(D, f, r), sp: r.sp, L: r.side === 'L', door: !!r.door })).filter((r) => r.a > 0.05), part = { glass: 0, light: 0, low: 0 };
+    const lo = lay(f, fr), bare = lo.raw, rooms = spotsOf(lo).map((r) => ({ id: r.id, u: r.id === 'hall' ? 'hall' : r.u, n: r.n, a: areaIn(r) / PING, m2: faces(lo, fr, r, side), floor: floorOf(D, f, r), wall: wallOf(D, f, r), sp: r.sp, L: r.side === 'L', door: !!r.door, own: D.paint[f]?.[r.id] })).filter((r) => r.a > 0.05), part = { glass: 0, light: 0, low: 0 };
     for (const w of lo.walls) if (w.axis === 'z' ? !near(w.at, fr.f) : w.a < fr.f - 0.03) part[w.low ? 'low' : (w.open || []).some((o) => o.kind === 'glass') ? 'glass' : 'light'] += w.b - w.a; // 樓梯和電梯旁邊的牆是結構，算在蓋房子裡
-    const S = lo.skin, all = [...S.front, ...S.back, ...(side ? S.left : []), ...S.right].filter((o) => o.kind !== 'gap' && o.kind !== 'door'), glass = sum(all, (o) => (o.b - o.a) * (o.head - o.sill)), big = [...S.front, ...S.back, ...(side ? S.left : [])].filter((o) => o.kind !== 'gap' && o.kind !== 'door' && o.b - o.a > 0.6);
-    const open = {}; for (const r of rooms) if (r.L && !ROUGH.includes(r.u) && !['server', 'storage', 'closet', 'bath'].includes(r.u)) open[r.sp] = (open[r.sp] || 0) + r.a; // 一個不隔開的空間裝一台冷氣
-    return { f, bare, rooms, part, glass, gap: sum([...S.front].filter((o) => o.kind === 'gap'), (o) => (o.b - o.a) * (o.head - o.sill)), drapes: bare ? 0 : sum(big, (o) => Math.max(0.5, (o.b - o.a) / 2.4)), cool: bare ? [] : Object.values(open), doors: rooms.filter((r) => r.door && r.u !== 'pipe').length };
+    const S = lo.skin, all = [...S.front, ...S.back, ...(side ? S.left : []), ...S.right].filter((o) => o.kind !== 'gap' && o.kind !== 'door'), glass = sum(all, (o) => (o.b - o.a) * (o.head - o.sill));
+    return { f, bare, rooms, part, glass, gap: sum([...S.front].filter((o) => o.kind === 'gap'), (o) => (o.b - o.a) * (o.head - o.sill)), drapes: drapesOf(lo, side), cool: cools(lo), panes: sum(all.filter((o) => o.kind !== 'block'), (o) => (o.b - o.a) * (o.head - o.sill)), doors: rooms.filter((r) => r.door && r.u !== 'pipe').length };
   });
   const head = 2.4 * (fr.lift - fr.nook), built = (fr.area * 5 + 4 * fr.f * 1.43 + head) / PING, tall = 5 * FH + 1.1, glass = sum(floors, (q) => q.glass + q.gap), out = (2 * (fr.w + fr.d) * tall + 2 * (2.4 + fr.lift - fr.nook) * 2.6 - glass) / PING, clad = COVER[D.deco.facade], pool = poolBox(fr, D.pool); // built：五層加陽台和屋頂的樓梯間
   return {
-    floors, built, glass, out, face: clad ? [OUT[clad[1]], nameOf(D.deco.facade)] : ['paint', D.deco.facade ? `${nameOf(D.deco.facade)}塗料` : '塗料'], yard: Math.max(0, (C.lot.w * C.lot.d - fr.area) / PING), roof: (fr.area - head - (pool ? pool.w * pool.len : 0)) / PING, gate: hasCar(fr) ? (fr.f - 1.44) / 3 : 0, // gate：車庫門是三公尺寬的幾倍
+    floors, built, glass, panes: sum(floors, (q) => q.panes), out, face: clad ? [OUT[clad[1]], nameOf(D.deco.facade)] : ['paint', D.deco.facade ? `${nameOf(D.deco.facade)}塗料` : '塗料'], yard: Math.max(0, (C.lot.w * C.lot.d - fr.area) / PING), roof: (fr.area - head - (pool ? pool.w * pool.len : 0)) / PING, gate: hasCar(fr) ? (fr.f - 1.44) / 3 : 0, // gate：車庫門是三公尺寬的幾倍
     beam: !pool ? 0 : D.pool.kind === 'jet' ? 8.5 : C.pool.m3 + 1.05 * pool.w * pool.len + 0.65 * 2 * (pool.w + pool.len), flights: floors.reduce((n, q, i) => n + (!q.bare || !(floors[i + 1]?.bare ?? true) ? 1 : 0), 0), // beam：滿水的泳池幾噸。flights：幾段樓梯要裝修
   };
 }

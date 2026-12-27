@@ -99,6 +99,29 @@ export const PAINT = {
     for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) { let a = 1e9, b = 1e9; const X = x * S + Math.sin((y * S * TAU * 3) / n) * 7, Y = y * S + Math.sin((x * S * TAU * 4) / n) * 6; for (const p of pts) { const d = Math.hypot(far(X, p[0]), far(Y, p[1])) / p[2]; if (d < a) { b = a; a = d; } else if (d < b) b = d; } const e = Math.min(1, (b - a) / 15), k = 1 - e, i = (y * m + x) * 4; im.data[i] = 38 + (q[0] - 38) * k + 60 * k ** 6; im.data[i + 1] = 28 + (q[1] - 28) * k + 130 * k ** 5; im.data[i + 2] = 26 + (q[2] - 26) * k * 0.8 + 60 * k ** 8; im.data[i + 3] = 255; }
     const c = document.createElement('canvas'); c.width = c.height = m; c.getContext('2d').putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(c, 0, 0, n, n);
   },
+  // ---- 院子的地 ----
+  // 圓圓的石頭一顆一顆鋪滿：先畫影子，再畫石頭，左上角亮一點
+  pebble(g, n, col, r) {
+    g.fillStyle = tint(col, 0.42); g.fillRect(0, 0, n, n); const k = 17, w = n / k;
+    for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) { const X = (x + 0.5 + (y % 2) * 0.5 + (r() - 0.5) * 0.34) * w, Y = (y + 0.5 + (r() - 0.5) * 0.34) * w, a = w * (0.42 + r() * 0.16), b = a * (0.68 + r() * 0.3), t = r() * TAU, c = tint(col, 0.66 + r() * 0.62); wrap(n, X, Y, w, (u, v) => { g.globalAlpha = 0.35; g.fillStyle = '#000'; g.beginPath(); g.ellipse(u + 2, v + 3, a, b, t, 0, TAU); g.fill(); g.globalAlpha = 1; g.fillStyle = c; g.beginPath(); g.ellipse(u, v, a, b, t, 0, TAU); g.fill(); g.globalAlpha = 0.22; g.fillStyle = '#fff'; g.beginPath(); g.ellipse(u - a * 0.22, v - b * 0.28, a * 0.5, b * 0.4, t, 0, TAU); g.fill(); g.globalAlpha = 1; }); }
+  },
+  gravel(g, n, col, r) { g.fillStyle = tint(col, 0.6); g.fillRect(0, 0, n, n); for (let i = 0; i < 5200; i++) { const x = r() * n, y = r() * n, s = 3 + r() * 5.5, a = r() * TAU, c = tint(col, 0.62 + r() * 0.75); wrap(n, x, y, 10, (u, v) => { g.fillStyle = c; g.beginPath(); for (let j = 0; j < 5; j++) { const t = a + (j / 5) * TAU, q = s * (j % 2 ? 0.72 : 1); g.lineTo(u + Math.cos(t) * q, v + Math.sin(t) * q); } g.fill(); }); } },
+  // 沙灘：細細的顆粒，加上風吹出來的波紋
+  sand(g, n, col, r) {
+    g.fillStyle = col; g.fillRect(0, 0, n, n); g.lineWidth = 5; for (let i = 0; i < 14; i++) { const y = ((i + 0.5) / 14) * n, p = r() * TAU; for (const [o, c, k] of [[0, '#000', 0.05], [6, '#fff', 0.14]]) { g.globalAlpha = k; g.strokeStyle = c; wrap(n, n / 2, y, 30, (u, v) => { if (u !== n / 2) return; g.beginPath(); for (let x = -8; x <= n + 8; x += 8) g.lineTo(x, v + o + Math.sin((x / n) * TAU * 2 + p) * 9 + Math.sin((x / n) * TAU * 3 + p * 2) * 4); g.stroke(); }); } }
+    for (let i = 0; i < 9000; i++) { g.globalAlpha = 0.06 + r() * 0.12; g.fillStyle = r() > 0.5 ? '#fff' : '#7a5a2c'; g.fillRect(r() * n, r() * n, 1.6, 1.6); } g.globalAlpha = 1;
+  },
+  // 植草磚：一格一格的水泥，洞裡長草
+  grid(g, n, col, r) {
+    const k = 4, w = n / k; g.fillStyle = '#6f9c50'; g.fillRect(0, 0, n, n); g.lineWidth = 1.7; for (let i = 0; i < 3000; i++) { const x = r() * n, y = r() * n, a = (r() - 0.5) * 1.3, l = 6 + r() * 8; g.strokeStyle = tint('#7ba75c', 0.7 + r() * 0.7); wrap(n, x, y, 16, (u, v) => { g.beginPath(); g.moveTo(u, v); g.lineTo(u + Math.sin(a) * l, v - Math.cos(a) * l); g.stroke(); }); }
+    for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) { g.fillStyle = tint(col, 0.92 + r() * 0.12); g.beginPath(); g.rect(x * w, y * w, w, w); for (const [a, b] of [[0.27, 0.27], [0.73, 0.27], [0.27, 0.73], [0.73, 0.73]]) { g.moveTo((x + a) * w + w * 0.16, (y + b) * w); g.arc((x + a) * w, (y + b) * w, w * 0.16, 0, TAU, true); } g.fill(); g.globalAlpha = 0.3; g.fillStyle = '#000'; g.fillRect(x * w, y * w, w, 2); g.fillRect(x * w, y * w, 2, w); g.globalAlpha = 1; }
+  },
+  // 枯山水：耙子拉出來的一條一條，中間繞著石頭轉一圈
+  zen(g, n, col, r) {
+    g.fillStyle = col; g.fillRect(0, 0, n, n); const k = 26, w = n / k; for (let i = 0; i < k; i++) { g.globalAlpha = 0.2; g.fillStyle = '#5d5748'; g.fillRect(0, i * w, n, w * 0.3); g.globalAlpha = 0.5; g.fillStyle = '#fff'; g.fillRect(0, i * w + w * 0.3, n, w * 0.22); } const c = n * 0.5;
+    g.globalAlpha = 1; g.fillStyle = col; g.beginPath(); g.arc(c, c, n * 0.27, 0, TAU); g.fill(); for (let i = 1; i <= 7; i++) { const q = i * w; g.lineWidth = w * 0.3; g.globalAlpha = 0.2; g.strokeStyle = '#5d5748'; g.beginPath(); g.arc(c, c, q, 0, TAU); g.stroke(); g.lineWidth = w * 0.22; g.globalAlpha = 0.5; g.strokeStyle = '#fff'; g.beginPath(); g.arc(c, c, q + w * 0.27, 0, TAU); g.stroke(); }
+    for (let i = 0; i < 5200; i++) { g.globalAlpha = 0.05 + r() * 0.07; g.fillStyle = r() > 0.5 ? '#fff' : '#6b6250'; g.fillRect(r() * n, r() * n, 2, 2); } g.globalAlpha = 1;
+  },
   // ---- 牆 ----
   brick(g, n, col, r) {
     const cols = 4, rows = 12, w = n / cols, h = n / rows, j = 4; g.fillStyle = parseInt(col.slice(1, 3), 16) > 200 ? '#cfc8bb' : parseInt(col.slice(1, 3), 16) < 90 ? '#24292b' : '#cbbfae'; g.fillRect(0, 0, n, n);
@@ -127,7 +150,7 @@ export const PAINT = {
   jungle(g, n, col, r) { g.fillStyle = tint(col, 0.55); g.fillRect(0, 0, n, n); for (let i = 0; i < 190; i++) { const x = r() * n, y = r() * n, L = 34 + r() * 46, a = r() * TAU, c = tint(col, 0.7 + (i / 190) * 1.5 + r() * 0.3), pink = r() < 0.04; wrap(n, x, y, 82, (u, v) => { g.save(); g.translate(u, v); g.rotate(a); if (pink) { g.fillStyle = '#ef9a8d'; for (let k = 0; k < 5; k++) { g.rotate(TAU / 5); g.beginPath(); g.ellipse(0, -11, 6, 11, 0, 0, TAU); g.fill(); } } else { g.fillStyle = c; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(L * 0.34, -L * 0.45, 0, -L); g.quadraticCurveTo(-L * 0.34, -L * 0.45, 0, 0); g.fill(); g.globalAlpha = 0.35; g.strokeStyle = tint(col, 0.5); g.lineWidth = 1.4; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -L * 0.92); g.stroke(); } g.restore(); }); } },
 };
 // 一張圖是幾公尺
-export const METRES = { wood: 1.6, tile: 2.4, mosaic: 0.8, noise: 2.5, deck: 1.7, herring: 1.0, tatami: 1.8, marble: 1.8, terrazzo: 1.25, check: 1.6, hex: 1.5, flower: 1.0, pile: 1.2, grass: 1.6, lava: 3, brick: 1.0, ding: 1.0, conc: 1.8, plank: 1.2, rock: 1.5, subway: 0.9, scale: 0.9, stripe: 0.96, dot: 1.1, star: 2.6, jungle: 2.1 };
+export const METRES = { wood: 1.6, tile: 2.4, mosaic: 0.8, noise: 2.5, deck: 1.7, herring: 1.0, tatami: 1.8, marble: 1.8, terrazzo: 1.25, check: 1.6, hex: 1.5, flower: 1.0, pile: 1.2, grass: 1.6, lava: 3, brick: 1.0, ding: 1.0, conc: 1.8, plank: 1.2, rock: 1.5, subway: 0.9, scale: 0.9, stripe: 0.96, dot: 1.1, star: 2.6, jungle: 2.1, pebble: 1.5, gravel: 1.6, sand: 2.6, grid: 1.6, zen: 3.2 };
 export function drawOn(kind, color, n = 512) { const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); PAINT[kind](g, n, color, rng(kind.length * 977 + parseInt(String(color).replace('#', ''), 16))); return g; }
 // 面板上的小色塊：取大約 80 公分見方的一角
 export function chip(kind, color, size = 104) { const src = drawOn(kind, color).canvas, c = document.createElement('canvas'), k = Math.min(1, 0.85 / METRES[kind]) * 512; c.width = c.height = size; c.getContext('2d').drawImage(src, 0, 0, k, k, 0, 0, size, size); return c; }

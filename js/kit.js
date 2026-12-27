@@ -10,6 +10,7 @@ export const mats = {
   shiny: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.35 }),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
   glass: new THREE.MeshStandardMaterial({ color: 0xcfeeea, transparent: true, opacity: 0.2, roughness: 0.05, metalness: 0.1, depthWrite: false, side: THREE.DoubleSide }),
+  pane: new THREE.MeshStandardMaterial({ color: 0xcfeeea, emissive: 0xffa95a, emissiveIntensity: 0, transparent: true, opacity: 0.2, roughness: 0.05, metalness: 0.1, depthWrite: false, side: THREE.DoubleSide }), // 窗戶：跟玻璃一樣，只是夜裡會透出屋裡的光
   blink: new THREE.ShaderMaterial({
     uniforms: { t: { value: 0 }, gain: { value: 1 } },
     vertexShader: 'attribute vec3 color;attribute float phase;varying vec3 c;uniform float t;void main(){float b=step(.22,fract(sin(phase*91.7+floor(t*(1.2+phase*3.)+phase*7.)*12.9898)*43758.5453));c=color*(.28+.95*b);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -84,7 +85,7 @@ export class Pen {
       const m = new THREE.Mesh(g, mats[layer]);
       const solid = layer === 'matte' || layer === 'shiny';
       m.castShadow = solid; m.receiveShadow = solid;
-      if (layer === 'glass') m.renderOrder = 3;
+      if (layer === 'glass' || layer === 'pane') m.renderOrder = 3;
       m.userData.layer = layer;
       out.add(m);
     }
@@ -169,7 +170,7 @@ export function wall(pen, { axis, at, a, b, h, t = 0.14, open = [], color, frame
     col(u, w.a); slab(w.a, w.b, 0, s, color, { bury: [...down, U(-1), U(1)] }); slab(w.a, w.b, e, h, color, { bury: [...up, U(-1), U(1)] });
     if (skin && Math.min(e, H) > s) for (const [v, k] of [[w.a, 1], [w.b, -1]]) { for (const q of [-1, 1]) { const m = s + (Math.min(e, H) - s) / 2, g = new THREE.PlaneGeometry(t / 2, Math.min(e, H) - s), z = at + (q * (skin.n[0] + skin.n[2]) * t) / 4, c = q > 0 ? skin.color : color; if (axis === 'x') pen.put(g, c, { x: v + k * 0.001, y: y + m, z, ry: (k * Math.PI) / 2 }); else pen.put(g, c, { x: z, y: y + m, z: v + k * 0.001, ry: k > 0 ? 0 : Math.PI }); } } // 門窗兩側看得到的牆厚：外面一半是外牆色
     if (w.kind === 'window' || w.kind === 'glass') {
-      slab(w.a, w.b, s, e, '#ffffff', { layer: 'glass', t: 0.03 });
+      slab(w.a, w.b, s, e, '#ffffff', { layer: 'pane', t: 0.03 });
       slab(w.a, w.b, s, s + f, frame, { t: t + 0.03 }); slab(w.a, w.b, e - f, e, frame, { t: t + 0.03 });
       const n = Math.max(1, Math.round((w.b - w.a) / (w.kind === 'glass' ? 1.3 : 1.1)));
       for (let i = 0; i <= n; i++) { const c = w.a + (w.b - w.a) * i / n; slab(Math.max(w.a, c - f / 2), Math.min(w.b, c + f / 2), s, e, frame, { t: 0.06 }); }
